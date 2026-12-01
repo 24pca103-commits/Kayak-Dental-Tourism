@@ -1,4 +1,11 @@
 import nodemailer from 'nodemailer';
+import { escapeHtml } from '../middleware/security';
+
+/** Return a copy with every string field HTML-escaped (for safe template interpolation). */
+const escapeFields = <T extends object>(obj: T): T =>
+  Object.fromEntries(
+    Object.entries(obj).map(([k, v]) => [k, typeof v === 'string' ? escapeHtml(v) : v])
+  ) as T;
 
 // Create reusable transporter using SMTP
 const createTransporter = () => {
@@ -25,7 +32,8 @@ interface ContactEmailData {
  * Send a confirmation email to the user after form submission.
  * Also sends a notification to the clinic email.
  */
-export const sendConfirmationEmail = async (data: ContactEmailData): Promise<void> => {
+export const sendConfirmationEmail = async (raw: ContactEmailData): Promise<void> => {
+  const data = escapeFields(raw);
   const smtpUser = process.env.SMTP_USER;
   if (!smtpUser) {
     console.log('SMTP not configured, skipping email notification');
@@ -92,7 +100,7 @@ export const sendConfirmationEmail = async (data: ContactEmailData): Promise<voi
 
   const userMailOptions = {
     from: `"${clinicName}" <${smtpUser}>`,
-    to: data.email, // ONLY send to user's email address
+    to: raw.email, // ONLY send to user's email address
     subject: `Thank you for contacting ${clinicName}!`,
     html: userHtml,
   };
@@ -121,7 +129,8 @@ export interface StatusNotificationData {
 /**
  * Send an appointment status update email notification to the patient.
  */
-export const sendStatusNotificationEmail = async (data: StatusNotificationData): Promise<void> => {
+export const sendStatusNotificationEmail = async (raw: StatusNotificationData): Promise<void> => {
+  const data = escapeFields(raw);
   const clinicName = 'Kayal Dental Tourism';
   const clinicPhone = '+91 93611 96419 / +91 94864 22933';
   const whatsappUrl = 'https://wa.me/919361196419';
@@ -286,7 +295,7 @@ export const sendStatusNotificationEmail = async (data: StatusNotificationData):
   try {
     await transporter.sendMail({
       from: `"${clinicName}" <${smtpUser}>`,
-      to: data.email,
+      to: raw.email,
       subject,
       html,
     });

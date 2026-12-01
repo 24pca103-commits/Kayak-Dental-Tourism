@@ -13,7 +13,9 @@
       "Tuesday",
       "Wednesday",
       "Thursday",
-      "Friday"
+      "Friday",
+      "Saturday",
+      "Sunday"
     ],
     "status": "active",
     "createdAt": "2026-09-21T12:40:09.743Z"
@@ -29,9 +31,12 @@
     "description": "Dr. Ramesh specializes in braces and clear aligners, helping patients achieve straighter smiles with modern orthodontic techniques.",
     "availability": [
       "Monday",
+      "Tuesday",
       "Wednesday",
+      "Thursday",
       "Friday",
-      "Saturday"
+      "Saturday",
+      "Sunday"
     ],
     "status": "active",
     "createdAt": "2026-09-21T12:40:09.758Z"
@@ -46,9 +51,13 @@
     "image": "https://images.unsplash.com/photo-1594824813689-f52914101e4a?auto=format&fit=crop&q=80&w=400",
     "description": "Dr. Anitha is an expert in dental implants, offering patients a permanent solution for missing teeth with natural-looking results.",
     "availability": [
+      "Monday",
       "Tuesday",
+      "Wednesday",
       "Thursday",
-      "Saturday"
+      "Friday",
+      "Saturday",
+      "Sunday"
     ],
     "status": "active",
     "createdAt": "2026-09-21T12:40:09.758Z"
@@ -68,7 +77,8 @@
       "Wednesday",
       "Thursday",
       "Friday",
-      "Saturday"
+      "Saturday",
+      "Sunday"
     ],
     "status": "active",
     "createdAt": "2026-09-21T12:40:09.758Z"

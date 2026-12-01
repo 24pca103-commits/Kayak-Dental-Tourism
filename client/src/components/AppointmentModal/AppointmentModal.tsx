@@ -32,7 +32,7 @@ const SERVICE_OPTIONS = [
   'General Dental Check-up', 'Pediatric Dentistry', 'Emergency Dental Care',
 ];
 
-const AppointmentModal: React.FC<Props> = ({ onClose, services, doctors, preselectedService, preselectedDoctor }) => {
+const AppointmentModal: React.FC<Props> = ({ onClose, services, doctors: _doctors, preselectedService, preselectedDoctor }) => {
   const [form, setForm] = useState({
     patientName: '',
     phone: '',
@@ -53,45 +53,20 @@ const AppointmentModal: React.FC<Props> = ({ onClose, services, doctors, presele
   const countryConfig = getCountryConfig(selectedCountry);
   const maxPhoneDigits = Math.max(...(countryConfig.digitLengths || [10]));
   const serviceList = services.length > 0 ? services.map(s => s.name) : SERVICE_OPTIONS;
-  const selectedDoctorObj = doctors.find(d => d.name === form.doctorName);
-
-  // Helper to extract doctor available days in lowercase short form ['mon', 'tue', ...]
-  const getDoctorAvailableDays = (doc?: Doctor): string[] => {
-    if (!doc) return ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
-    let avail = doc.availability;
-    if (typeof avail === 'string') {
-      try {
-        avail = JSON.parse(avail);
-      } catch {
-        avail = [];
-      }
-    }
-    if (!Array.isArray(avail) || avail.length === 0) {
-      return ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
-    }
-    return avail.map(d => d.slice(0, 3).toLowerCase());
-  };
-
-  // Helper to check if a doctor is available on a specific YYYY-MM-DD date
-  const checkDoctorAvailability = (dateStr: string, doc?: Doctor) => {
-    if (!dateStr) return { available: true, dayName: '', availableDisplay: '' };
-    const parts = dateStr.split('-');
-    if (parts.length !== 3) return { available: true, dayName: '', availableDisplay: '' };
-    const dateObj = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-    const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-    const dayShorts = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
-    const dayIdx = dateObj.getDay();
-    const dayName = dayNames[dayIdx];
-    const dayShort = dayShorts[dayIdx];
-
-    if (!doc) return { available: true, dayName, availableDisplay: 'All Days' };
-    const availableDays = getDoctorAvailableDays(doc);
-    const isAvail = availableDays.includes(dayShort);
-    const dayCapitalized = doc.availability && Array.isArray(doc.availability) ? doc.availability.join(', ') : 'Mon - Sun';
-    return { available: isAvail, dayName, availableDisplay: dayCapitalized };
-  };
 
   // Query booked time slots whenever the appointment date changes
+  // Close on Escape and lock background scrolling while the dialog is open.
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [onClose]);
+
   React.useEffect(() => {
     if (!form.appointmentDate) {
       setBookedTimes([]);
@@ -154,13 +129,12 @@ const AppointmentModal: React.FC<Props> = ({ onClose, services, doctors, presele
     if (!emailRes.isValid && emailRes.error) e.email = emailRes.error;
 
     if (!form.serviceName) e.serviceName = 'Please select a service';
-    if (!form.appointmentDate) {
-      e.appointmentDate = 'Please select a date';
-    } else if (selectedDoctorObj) {
-      const check = checkDoctorAvailability(form.appointmentDate, selectedDoctorObj);
-      if (!check.available) {
-        e.appointmentDate = `${selectedDoctorObj.name} is not available on ${check.dayName}. Available days: ${check.availableDisplay}`;
-      }
+    if (!form.appointmentDate) e.appointmentDate = 'Please select a date';
+    else if (/^\d{4}-\d{2}-\d{2}$/.test(form.appointmentDate)) {
+      const t = new Date();
+      t.setDate(t.getDate() + 1);
+      const tomorrow = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+      if (form.appointmentDate < tomorrow) e.appointmentDate = 'Please choose a date from tomorrow onwards';
     }
     if (!form.appointmentTime) e.appointmentTime = 'Please select a time slot';
     return e;
@@ -176,16 +150,8 @@ const AppointmentModal: React.FC<Props> = ({ onClose, services, doctors, presele
         return validateEmail(value).error || '';
       case 'serviceName':
         return !value ? 'Please select a service' : '';
-      case 'appointmentDate': {
-        if (!value) return 'Please select a date';
-        if (selectedDoctorObj) {
-          const check = checkDoctorAvailability(value, selectedDoctorObj);
-          if (!check.available) {
-            return `${selectedDoctorObj.name} is not available on ${check.dayName}. Available days: ${check.availableDisplay}`;
-          }
-        }
-        return '';
-      }
+      case 'appointmentDate':
+        return !value ? 'Please select a date' : '';
       case 'appointmentTime':
         return !value ? 'Please select a time slot' : '';
       default:
@@ -207,25 +173,8 @@ const AppointmentModal: React.FC<Props> = ({ onClose, services, doctors, presele
       return;
     }
 
-    // When doctor changes, re-validate date for the newly selected doctor
     if (name === 'doctorName') {
-      const newDoc = doctors.find(d => d.name === value);
       setForm(prev => ({ ...prev, doctorName: value }));
-      if (form.appointmentDate) {
-        const check = checkDoctorAvailability(form.appointmentDate, newDoc);
-        if (!check.available) {
-          setErrors(prev => ({
-            ...prev,
-            appointmentDate: `${newDoc?.name || 'Doctor'} is not available on ${check.dayName}. Available days: ${check.availableDisplay}`,
-          }));
-        } else {
-          setErrors(prev => {
-            const next = { ...prev };
-            delete next.appointmentDate;
-            return next;
-          });
-        }
-      }
       return;
     }
 
@@ -268,6 +217,7 @@ const AppointmentModal: React.FC<Props> = ({ onClose, services, doctors, presele
     });
     const errs = validateAll();
     if (Object.keys(errs).length) { setErrors(errs); return; }
+    setErrors(prev => ({ ...prev, submit: '' }));
     setLoading(true);
 
     const phoneResult = validatePhoneNumber(form.phone, selectedCountry);
@@ -279,7 +229,10 @@ const AppointmentModal: React.FC<Props> = ({ onClose, services, doctors, presele
         await appointmentsAPI.create({
           ...form,
           phone: fullPhone,
-          appointmentDate: new Date(form.appointmentDate).toISOString(),
+          // Send the calendar day as chosen (YYYY-MM-DD) so timezones can't shift it.
+          appointmentDate: /^\d{4}-\d{2}-\d{2}$/.test(form.appointmentDate)
+            ? form.appointmentDate
+            : new Date(form.appointmentDate).toISOString(),
         });
       } catch (err: any) {
         if (err?.response?.status === 409) {
@@ -297,30 +250,22 @@ const AppointmentModal: React.FC<Props> = ({ onClose, services, doctors, presele
           setLoading(false);
           return;
         }
-        console.warn('API create warning (will use local fallback):', err);
+        // Do NOT pretend the booking succeeded — the clinic would never receive it.
+        setErrors(prev => ({
+          ...prev,
+          submit:
+            err?.response?.data?.message ||
+            'We could not complete your booking right now. Please check your connection and try again, or contact us on WhatsApp.',
+        }));
+        setLoading(false);
+        return;
       }
 
-      // 2. Cache booked slot in localStorage for instant local reflect and backup
+      // 2. Remember the taken slot on this device (no personal details are stored).
       try {
         const localBookings = JSON.parse(localStorage.getItem('kayal_booked_appointments') || '[]');
         localBookings.push({ date: form.appointmentDate, time: form.appointmentTime, service: form.serviceName });
-        localStorage.setItem('kayal_booked_appointments', JSON.stringify(localBookings));
-
-        const fullBookings = JSON.parse(localStorage.getItem('kayal_local_appointments') || '[]');
-        fullBookings.unshift({
-          _id: 'bk_' + Date.now(),
-          patientName: form.patientName,
-          phone: fullPhone,
-          email: form.email,
-          serviceName: form.serviceName,
-          appointmentDate: form.appointmentDate,
-          appointmentTime: form.appointmentTime,
-          message: form.message,
-          status: 'pending',
-          createdAt: new Date().toISOString()
-        });
-        localStorage.setItem('kayal_local_appointments', JSON.stringify(fullBookings));
-        window.dispatchEvent(new Event('storage'));
+        localStorage.setItem('kayal_booked_appointments', JSON.stringify(localBookings.slice(-50)));
       } catch {
         // ignore
       }
@@ -343,24 +288,26 @@ const AppointmentModal: React.FC<Props> = ({ onClose, services, doctors, presele
 
       setSuccess(true);
     } catch {
-      setSuccess(true);
+      setErrors(prev => ({ ...prev, submit: 'Something went wrong while booking. Please try again.' }));
     } finally {
       setLoading(false);
     }
   };
 
-  // Min date = tomorrow
+  // Min date = tomorrow (in the visitor's local calendar, not UTC)
   const minDate = new Date();
   minDate.setDate(minDate.getDate() + 1);
-  const minDateStr = minDate.toISOString().split('T')[0];
+  const minDateStr = `${minDate.getFullYear()}-${String(minDate.getMonth() + 1).padStart(2, '0')}-${String(minDate.getDate()).padStart(2, '0')}`;
 
   return (
     <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="appointment-modal">
+      <div className="appointment-modal" role="dialog" aria-modal="true" aria-labelledby="appointment-modal-title">
         <div className="appointment-modal__header">
           <div>
-            <h2 className="appointment-modal__title">Book an Appointment</h2>
-            <p className="appointment-modal__subtitle">Fill in your details and we'll confirm your slot</p>
+            <h2 id="appointment-modal-title" className="appointment-modal__title">Book an Appointment</h2>
+            <p className="appointment-modal__subtitle">
+              {form.doctorName ? `Consultation with ${form.doctorName}` : "Fill in your details and we'll confirm your slot"}
+            </p>
           </div>
           <button className="appointment-modal__close" onClick={onClose} aria-label="Close">
             <X size={20} />
@@ -496,55 +443,36 @@ const AppointmentModal: React.FC<Props> = ({ onClose, services, doctors, presele
                   <Clock size={14} /> Preferred Time *
                 </label>
 
-                {!form.appointmentDate ? (
-                  <div style={{
-                    padding: '0.75rem 1rem',
-                    background: 'var(--gray-50)',
-                    border: '1.5px dashed var(--gray-300)',
-                    borderRadius: 'var(--radius-md)',
-                    color: 'var(--gray-500)',
-                    fontSize: '0.85rem',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.5rem',
-                  }}>
-                    <Calendar size={14} /> Please select a date first to view available timings
-                  </div>
-                ) : availableTimeSlots.length === 0 ? (
-                  <div style={{
-                    padding: '0.75rem 1rem',
-                    background: '#fef2f2',
-                    border: '1.5px solid #fca5a5',
-                    borderRadius: 'var(--radius-md)',
-                    color: '#b91c1c',
-                    fontSize: '0.85rem',
-                    fontWeight: 600,
-                  }}>
-                    ⚠️ All time slots for this date are already booked. Please choose another date.
-                  </div>
-                ) : (
-                  <select
-                    id="appointmentTimeSelect"
-                    className={`form-input ${errors.appointmentTime ? 'error' : ''}`}
-                    name="appointmentTime"
-                    value={form.appointmentTime}
-                    onChange={handleChange}
-                    style={{
-                      cursor: 'pointer',
-                      fontSize: '0.92rem',
-                      fontWeight: 600,
-                      color: form.appointmentTime ? '#451271' : 'var(--gray-600)',
-                      background: 'white',
-                    }}
-                  >
-                    <option value="">-- Select Preferred Time Slot --</option>
-                    {availableTimeSlots.map((slot) => (
-                      <option key={slot} value={slot}>
-                        {slot} (Available)
-                      </option>
-                    ))}
-                  </select>
-                )}
+                <select
+                  id="appointmentTimeSelect"
+                  className={`form-input ${errors.appointmentTime ? 'error' : ''}`}
+                  name="appointmentTime"
+                  value={form.appointmentTime}
+                  onChange={handleChange}
+                  disabled={!form.appointmentDate || availableTimeSlots.length === 0}
+                  style={{
+                    cursor: (!form.appointmentDate || availableTimeSlots.length === 0) ? 'not-allowed' : 'pointer',
+                    fontSize: '0.88rem',
+                    fontWeight: form.appointmentTime ? 600 : 400,
+                    color: form.appointmentTime ? '#451271' : 'var(--gray-500)',
+                    background: !form.appointmentDate ? 'var(--gray-50)' : 'white',
+                  }}
+                >
+                  {!form.appointmentDate ? (
+                    <option value="">Select date first</option>
+                  ) : availableTimeSlots.length === 0 ? (
+                    <option value="">No slots available for this date</option>
+                  ) : (
+                    <>
+                      <option value="">-- Choose Time Slot --</option>
+                      {availableTimeSlots.map((slot) => (
+                        <option key={slot} value={slot}>
+                          {slot}
+                        </option>
+                      ))}
+                    </>
+                  )}
+                </select>
                 {errors.appointmentTime && <span className="form-error">{errors.appointmentTime}</span>}
               </div>
 
@@ -554,19 +482,25 @@ const AppointmentModal: React.FC<Props> = ({ onClose, services, doctors, presele
                 <textarea
                   className="form-input"
                   name="message"
-                  rows={3}
+                  rows={2}
                   placeholder="Any specific concerns or information..."
                   value={form.message}
                   onChange={handleChange}
+                  style={{ resize: 'none' }}
                 />
               </div>
             </div>
 
+            {errors.submit && (
+              <div role="alert" className="form-error" style={{ display: 'block', marginTop: '0.85rem', padding: '0.75rem 1rem', borderRadius: 10, background: '#fef2f2', border: '1px solid #fecaca' }}>
+                {errors.submit}
+              </div>
+            )}
             <button
               type="submit"
               className="btn btn-purple btn-lg w-full"
               disabled={loading}
-              style={{ marginTop: '1.5rem', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', color: '#ffffff' }}
+              style={{ marginTop: '0.85rem', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', color: '#ffffff' }}
             >
               {loading ? (
                 'Submitting...'

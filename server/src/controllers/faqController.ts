@@ -191,7 +191,8 @@ export const createFAQ = async (req: Request, res: Response): Promise<void> => {
     res.status(201).json({ success: true, data: formatFAQ(newFAQ) });
   } catch (error: any) {
     console.error('createFAQ error:', error);
-    res.status(400).json({ success: false, message: 'Failed to create FAQ', error: error?.message || String(error) });
+    res.status(400).json({ success: false, message: 'Failed to create FAQ' });
+    console.error('[Controller error]', error);
   }
 };
 
@@ -233,7 +234,8 @@ export const updateFAQ = async (req: Request, res: Response): Promise<void> => {
     res.json({ success: true, data: formatFAQ(updated) });
   } catch (error: any) {
     console.error('updateFAQ error:', error);
-    res.status(400).json({ success: false, message: 'Failed to update FAQ', error: error?.message || String(error) });
+    res.status(400).json({ success: false, message: 'Failed to update FAQ' });
+    console.error('[Controller error]', error);
   }
 };
 
@@ -257,6 +259,7 @@ export const deleteFAQ = async (req: Request, res: Response): Promise<void> => {
     res.json({ success: true, message: 'FAQ deleted' });
   } catch (error: any) {
     console.error('deleteFAQ error:', error);
-    res.status(500).json({ success: false, message: 'Server error', error: error?.message || String(error) });
+    res.status(500).json({ success: false, message: 'Server error' });
+    console.error('[Controller error]', error);
   }
 };

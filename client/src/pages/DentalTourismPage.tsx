@@ -86,7 +86,7 @@ const DentalTourismPage: React.FC = () => {
 
       // 1. Fetch published reviews directly from backend API
       try {
-        const res = await feedbackAPI.getAll();
+        const res = await feedbackAPI.getPublished();
         const serverFeedbacks = res.data?.data;
         if (Array.isArray(serverFeedbacks)) {
           for (const f of serverFeedbacks) {

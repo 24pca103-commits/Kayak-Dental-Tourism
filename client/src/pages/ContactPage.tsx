@@ -281,6 +281,7 @@ const ContactPage: React.FC = () => {
     setTouched({ name: true, phone: true, email: true, message: true });
     const errs = validateAll();
     if (Object.keys(errs).length) { setErrors(errs); return; }
+    setErrors(prev => ({ ...prev, submit: '' }));
     setLoading(true);
 
     const phoneResult = validatePhoneNumber(form.phone, selectedCountry);
@@ -333,18 +334,18 @@ const ContactPage: React.FC = () => {
         videoSize: videoFile ? (videoFile.size / (1024 * 1024)).toFixed(1) + ' MB' : undefined,
         isPublishedToTestimonials: false,
       };
-      // 3. Send feedback to central backend API (instant auto-update across ports 5173 & 5174)
+      // 3. Send to the backend. Only show "sent" if the clinic actually received the message.
       try {
         await feedbackAPI.create(newFeedback);
-      } catch (apiErr) {
-        console.warn('Backend feedback sync notice (local backup active):', apiErr);
+      } catch (apiErr: any) {
+        setErrors(prev => ({
+          ...prev,
+          submit:
+            apiErr?.response?.data?.message ||
+            'We could not send your message right now. Please check your connection and try again, or reach us on WhatsApp.',
+        }));
+        return;
       }
-
-      // 4. Cache feedback message to local storage for Admin Feedback Page
-      try {
-        const storedFeedbacks = JSON.parse(localStorage.getItem('kayal_feedbacks') || '[]');
-        localStorage.setItem('kayal_feedbacks', JSON.stringify([newFeedback, ...storedFeedbacks]));
-      } catch { }
 
       // 5. Broadcast instant sync to all open admin tabs/windows
       try {
@@ -361,11 +362,11 @@ const ContactPage: React.FC = () => {
         subject: form.subject || 'General Inquiry',
         message: form.message,
       }).catch((emailErr) => console.warn('Email notification error:', emailErr));
+      setSent(true);
     } catch {
-      // silent
+      setErrors(prev => ({ ...prev, submit: 'Something went wrong while sending your message. Please try again.' }));
     } finally {
       setLoading(false);
-      setSent(true);
     }
   };
 
@@ -516,7 +517,7 @@ const ContactPage: React.FC = () => {
               </div>
 
               {/* Working Hours & Email */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.85rem', marginBottom: '1.25rem' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))', gap: '0.85rem', marginBottom: '1.25rem' }}>
                 <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-start', background: '#fafafa', border: '1px solid var(--gray-200)', borderRadius: 12, padding: '0.85rem' }}>
                   <div style={{ width: 36, height: 36, borderRadius: 8, background: 'var(--cyan-50)', border: '1px solid var(--cyan-100)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--cyan-600)', flexShrink: 0 }}>
                     <Clock size={17} />
@@ -989,6 +990,12 @@ const ContactPage: React.FC = () => {
 
                       {videoError && <span className="form-error" style={{ marginTop: '0.35rem', display: 'block' }}>{videoError}</span>}
                     </div>
+
+                    {errors.submit && (
+                      <div role="alert" className="form-error" style={{ display: 'block', padding: '0.75rem 1rem', borderRadius: 10, background: '#fef2f2', border: '1px solid #fecaca' }}>
+                        {errors.submit}
+                      </div>
+                    )}
 
                     <button
                       type="submit"

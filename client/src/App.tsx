@@ -15,23 +15,57 @@ import AboutPage from './pages/AboutPage';
 import DentalTourismPage from './pages/DentalTourismPage';
 import TravelVisaPage from './pages/TravelVisaPage';
 import PatientResourcesPage from './pages/PatientResourcesPage';
-import AdminLoginPage from './pages/admin/AdminLoginPage';
-import AdminDashboard from './pages/admin/AdminDashboard';
-import AdminAppointments from './pages/admin/AdminAppointments';
-import AdminDoctors from './pages/admin/AdminDoctors';
-import AdminServices from './pages/admin/AdminServices';
-import AdminTestimonials from './pages/admin/AdminTestimonials';
-import AdminFAQs from './pages/admin/AdminFAQs';
-import AdminFeedback from './pages/admin/AdminFeedback';
+const AdminLoginPage = React.lazy(() => import('./pages/admin/AdminLoginPage'));
+const AdminDashboard = React.lazy(() => import('./pages/admin/AdminDashboard'));
+const AdminAppointments = React.lazy(() => import('./pages/admin/AdminAppointments'));
+const AdminDoctors = React.lazy(() => import('./pages/admin/AdminDoctors'));
+const AdminServices = React.lazy(() => import('./pages/admin/AdminServices'));
+const AdminTestimonials = React.lazy(() => import('./pages/admin/AdminTestimonials'));
+const AdminFAQs = React.lazy(() => import('./pages/admin/AdminFAQs'));
+const AdminFeedback = React.lazy(() => import('./pages/admin/AdminFeedback'));
+import NotFoundPage from './pages/NotFoundPage';
+import { hasValidSession } from './utils/auth';
 import { ArrowUp } from 'lucide-react';
 import WhatsAppIcon from './components/icons/WhatsAppIcon';
 import InstagramIcon from './components/icons/InstagramIcon';
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 
+/* ── Per-page document titles ─────────────────────── */
+const SITE_NAME = 'Kayal Dental Tourism';
+const PAGE_TITLES: Record<string, string> = {
+  '/': `${SITE_NAME} | Trusted Dental Clinic in Coimbatore`,
+  '/about': `About Us | ${SITE_NAME}`,
+  '/services': `Dental Treatments | ${SITE_NAME}`,
+  '/dental-tourism': `Dental Tourism in India | ${SITE_NAME}`,
+  '/travel-visa': `Travel & Medical Visa | ${SITE_NAME}`,
+  '/patient-resources': `Patient Resources | ${SITE_NAME}`,
+  '/team': `Our Doctors | ${SITE_NAME}`,
+  '/faqs': `FAQs | ${SITE_NAME}`,
+  '/contact': `Contact Us | ${SITE_NAME}`,
+  '/testimonials': `Patient Testimonials | ${SITE_NAME}`,
+  '/online-consultation': `Free Online Consultation | ${SITE_NAME}`,
+  '/book-appointment': `Book an Appointment | ${SITE_NAME}`,
+  '/admin/login': `Admin Login | ${SITE_NAME}`,
+};
+
+const titleFor = (pathname: string): string => {
+  if (PAGE_TITLES[pathname]) return PAGE_TITLES[pathname];
+  if (pathname.startsWith('/services/')) {
+    const name = pathname.split('/')[2]?.split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+    return `${name} | ${SITE_NAME}`;
+  }
+  if (pathname.startsWith('/admin')) return `Admin | ${SITE_NAME}`;
+  return SITE_NAME;
+};
+
 /* ── Scroll To Top & Section Anchors On Navigation ───── */
 const ScrollToTop: React.FC = () => {
   const { pathname, hash } = useLocation();
+
+  useEffect(() => {
+    document.title = titleFor(pathname);
+  }, [pathname]);
 
   useEffect(() => {
     if (hash) {
@@ -123,8 +157,7 @@ const PublicLayout: React.FC = () => {
 
 /* ── Protected Admin Route ────────────────────────── */
 const RequireAuth: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const token = localStorage.getItem('kayal_admin_token');
-  if (!token) return <Navigate to="/admin/login" replace />;
+  if (!hasValidSession()) return <Navigate to="/admin/login" replace />;
   return <>{children}</>;
 };
 
@@ -143,6 +176,7 @@ const App: React.FC = () => {
           },
         }}
       />
+      <React.Suspense fallback={<div style={{ minHeight: "60vh" }} aria-busy="true" />}>
       <Routes>
         {/* Public Routes */}
         <Route element={<PublicLayout />}>
@@ -160,6 +194,11 @@ const App: React.FC = () => {
           <Route path="/testimonials" element={<TestimonialsPage />} />
           <Route path="/online-consultation" element={<AppointmentPage />} />
           <Route path="/book-appointment" element={<AppointmentPage />} />
+          {/* Legacy / common alias URLs */}
+          <Route path="/appointment" element={<Navigate to="/book-appointment" replace />} />
+          <Route path="/home" element={<Navigate to="/" replace />} />
+          {/* 404 — keeps the site header/footer so visitors can navigate on */}
+          <Route path="*" element={<NotFoundPage />} />
         </Route>
 
         {/* Admin Routes */}
@@ -172,10 +211,9 @@ const App: React.FC = () => {
         <Route path="/admin/testimonials" element={<RequireAuth><AdminTestimonials /></RequireAuth>} />
         <Route path="/admin/faqs" element={<RequireAuth><AdminFAQs /></RequireAuth>} />
         <Route path="/admin/feedback" element={<RequireAuth><AdminFeedback /></RequireAuth>} />
-
-        {/* 404 */}
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="/admin/*" element={<Navigate to="/admin/dashboard" replace />} />
       </Routes>
+      </React.Suspense>
     </BrowserRouter>
   );
 };

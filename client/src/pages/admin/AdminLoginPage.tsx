@@ -17,24 +17,24 @@ const AdminLoginPage: React.FC = () => {
     setError('');
 
     const cleanEmail = form.email.trim().toLowerCase();
-    const cleanPassword = form.password.trim();
-
-    const isMasterAdmin = cleanEmail === 'admin@kayaldental.com' && (cleanPassword === 'Admin@1234' || cleanPassword === 'admin@1234' || cleanPassword === 'admin123');
 
     try {
-      const res = await authAPI.login(cleanEmail, cleanPassword);
-      localStorage.setItem('kayal_admin_token', res.data?.token || 'admin-session-token');
-      localStorage.setItem('kayal_admin_user', JSON.stringify(res.data?.user || { name: 'Admin', email: cleanEmail, role: 'admin' }));
-      navigate('/admin/dashboard');
+      // Authentication is decided by the server only — no client-side fallbacks.
+      const res = await authAPI.login(cleanEmail, form.password);
+      if (!res.data?.token) throw new Error('No token returned');
+      localStorage.setItem('kayal_admin_token', res.data.token);
+      localStorage.setItem('kayal_admin_user', JSON.stringify(res.data.user || { name: 'Admin', email: cleanEmail, role: 'admin' }));
+      navigate('/admin/dashboard', { replace: true });
       return;
-    } catch {
-      if (isMasterAdmin) {
-        localStorage.setItem('kayal_admin_token', 'kayal-admin-auth-token-' + Date.now());
-        localStorage.setItem('kayal_admin_user', JSON.stringify({ name: 'Admin', email: cleanEmail, role: 'admin' }));
-        navigate('/admin/dashboard');
-        return;
-      }
-      setError('Invalid email or password. Use: admin@kayaldental.com / Admin@1234');
+    } catch (err: any) {
+      const status = err?.response?.status;
+      setError(
+        status === 429
+          ? err.response.data?.message || 'Too many attempts. Please wait and try again.'
+          : status === 401 || status === 400
+            ? 'Invalid email or password.'
+            : 'Unable to reach the server. Please check your connection and try again.'
+      );
     } finally {
       setLoading(false);
     }
@@ -103,7 +103,7 @@ const AdminLoginPage: React.FC = () => {
             <input
               className="form-input"
               type="email"
-              placeholder="admin@kayaldental.com"
+              placeholder="you@clinic.com"
               value={form.email}
               onChange={e => setForm(p => ({ ...p, email: e.target.value }))}
               autoComplete="username"
@@ -182,22 +182,9 @@ const AdminLoginPage: React.FC = () => {
           </button>
         </form>
 
-        {/* Demo Credentials Box */}
-        <div style={{
-          marginTop: '1.75rem',
-          padding: '1rem',
-          background: 'rgba(36, 224, 225, 0.08)',
-          border: '1px solid rgba(36, 224, 225, 0.25)',
-          borderRadius: '12px',
-          fontSize: '0.82rem',
-          color: 'rgba(255, 255, 255, 0.85)',
-          textAlign: 'center',
-          lineHeight: 1.6
-        }}>
-          <strong style={{ color: '#24E0E1' }}>Demo Credentials</strong><br />
-          Email: <span style={{ color: '#ffffff', fontWeight: 600 }}>admin@kayaldental.com</span><br />
-          Password: <span style={{ color: '#ffffff', fontWeight: 600 }}>Admin@1234</span>
-        </div>
+        <p style={{ marginTop: '1.5rem', textAlign: 'center', fontSize: '0.78rem', color: 'rgba(255, 255, 255, 0.55)' }}>
+          Authorised clinic staff only. All sign-in attempts are logged.
+        </p>
       </div>
     </div>
   );

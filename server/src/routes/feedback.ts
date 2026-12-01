@@ -1,6 +1,9 @@
 ﻿import { Router, Request, Response } from 'express';
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { protect, adminOnly } from '../middleware/auth';
+import { cleanStr, isValidEmail, isValidPhone } from '../middleware/security';
 
 const router = Router();
 const DATA_FILE = path.join(__dirname, '../../data/feedbacks.json');
@@ -83,7 +86,27 @@ function saveToDisk(list: FeedbackItem[]) {
 
 memoryFeedbacks = loadFromDisk();
 
-router.get('/', (_req: Request, res: Response) => {
+// Public: only feedback the clinic has explicitly published, without any contact details.
+router.get('/published', (_req: Request, res: Response) => {
+  const data = memoryFeedbacks
+    .filter((f) => f.isPublishedToTestimonials)
+    .map(({ _id, name, subject, message, rating, createdAt, hasVideo, videoKey, videoUrl, isPublishedToTestimonials }) => ({
+      _id,
+      name,
+      subject,
+      message,
+      rating,
+      createdAt,
+      hasVideo,
+      videoKey,
+      videoUrl,
+      isPublishedToTestimonials,
+    }));
+  res.json({ success: true, count: data.length, data });
+});
+
+// Admin: full list including patient contact details.
+router.get('/', protect, adminOnly, (_req: Request, res: Response) => {
   res.json({
     success: true,
     count: memoryFeedbacks.length,
@@ -93,35 +116,42 @@ router.get('/', (_req: Request, res: Response) => {
 
 router.post('/', (req: Request, res: Response) => {
   try {
-    const {
+    const body = req.body || {};
+    const name = cleanStr(body.name, 100);
+    const phone = cleanStr(body.phone, 30);
+    const email = cleanStr(body.email, 254).toLowerCase();
+    const subject = cleanStr(body.subject, 150) || 'General Inquiry';
+    const message = cleanStr(body.message, 3000);
+    const rating = Math.round(Number(body.rating));
+    const videoUrl = cleanStr(body.videoUrl, 2048);
+    const videoKey = cleanStr(body.videoKey, 120);
+
+    const errors: string[] = [];
+    if (name.length < 2) errors.push('Please enter your name.');
+    if (!isValidEmail(email)) errors.push('Please enter a valid email address.');
+    if (phone && !isValidPhone(phone)) errors.push('Please enter a valid phone number.');
+    if (message.length < 5) errors.push('Please enter a message of at least 5 characters.');
+    if (videoUrl && !/^https?:\/\//i.test(videoUrl)) errors.push('Invalid video link.');
+    if (errors.length) {
+      res.status(400).json({ success: false, message: errors[0], errors });
+      return;
+    }
+
+    const newItem: FeedbackItem = {
+      _id: 'fb_' + Date.now() + crypto.randomBytes(2).toString('hex'),
       name,
       phone,
       email,
       subject,
       message,
-      rating,
-      hasVideo,
-      videoKey,
-      videoUrl,
-      videoName,
-      videoSize,
-    } = req.body;
-
-    const newItem: FeedbackItem = {
-      _id: 'fb_' + Date.now(),
-      name: (name || 'Anonymous Patient').trim(),
-      phone: (phone || '').trim(),
-      email: (email || '').trim(),
-      subject: (subject || 'General Inquiry').trim(),
-      message: (message || '').trim(),
-      rating: typeof rating === 'number' ? rating : 5,
+      rating: rating >= 1 && rating <= 5 ? rating : 5,
       status: 'unread',
       createdAt: new Date().toISOString(),
-      hasVideo: !!hasVideo || !!videoUrl || !!videoKey,
+      hasVideo: !!videoUrl || !!videoKey,
       videoKey: videoKey || undefined,
       videoUrl: videoUrl || undefined,
-      videoName: videoName || undefined,
-      videoSize: videoSize || undefined,
+      videoName: cleanStr(body.videoName, 150) || undefined,
+      videoSize: cleanStr(body.videoSize, 20) || undefined,
       isPublishedToTestimonials: false,
     };
 
@@ -141,9 +171,14 @@ router.post('/', (req: Request, res: Response) => {
   }
 });
 
-router.put('/:id', (req: Request, res: Response) => {
+router.put('/:id', protect, adminOnly, (req: Request, res: Response) => {
   const { id } = req.params;
-  const updates = req.body;
+  // Whitelist: admins may only change read status and publication state.
+  const updates: Partial<FeedbackItem> = {};
+  if (req.body?.status === 'read' || req.body?.status === 'unread') updates.status = req.body.status;
+  if (typeof req.body?.isPublishedToTestimonials === 'boolean') {
+    updates.isPublishedToTestimonials = req.body.isPublishedToTestimonials;
+  }
 
   let found = false;
   memoryFeedbacks = memoryFeedbacks.map((f) => {
@@ -162,7 +197,7 @@ router.put('/:id', (req: Request, res: Response) => {
   res.json({ success: true, message: 'Feedback updated successfully' });
 });
 
-router.delete('/:id', (req: Request, res: Response) => {
+router.delete('/:id', protect, adminOnly, (req: Request, res: Response) => {
   const { id } = req.params;
   memoryFeedbacks = memoryFeedbacks.filter((f) => f._id !== id);
   saveToDisk(memoryFeedbacks);

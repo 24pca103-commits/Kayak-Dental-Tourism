@@ -116,6 +116,9 @@ export default function Navbar() {
   useEffect(() => {
     setMenuOpen(false);
     setActiveMobileDropdown(null);
+    // Release focus from a clicked dropdown link so the :focus-within dropdown closes after navigating.
+    const active = document.activeElement as HTMLElement | null;
+    if (active && active.closest('.navbar__dropdown')) active.blur();
   }, [location]);
 
   useEffect(() => {
@@ -226,6 +229,10 @@ export default function Navbar() {
 
   if (isAdmin) return null;
 
+  // A top-level item is active on its own page and on any page beneath it (e.g. /services/braces).
+  const isActivePath = (path: string) =>
+    path === '/' ? location.pathname === '/' : location.pathname === path || location.pathname.startsWith(`${path}/`);
+
   const toggleMobileDropdown = (label: string) => {
     setActiveMobileDropdown(prev => (prev === label ? null : label));
   };
@@ -310,7 +317,8 @@ export default function Navbar() {
                 <Link
                   to={item.path}
                   onClick={() => handleNavClick(item.path)}
-                  className={`navbar__link ${location.pathname === item.path ? 'navbar__link--active' : ''}`}
+                  className={`navbar__link ${isActivePath(item.path) ? 'navbar__link--active' : ''}`}
+                  aria-current={location.pathname === item.path ? 'page' : undefined}
                 >
                   {item.label}
                   {item.subItems && <ChevronDown size={14} className="navbar__chevron" />}
@@ -431,14 +439,16 @@ export default function Navbar() {
           <button
             className="navbar__hamburger"
             onClick={() => setMenuOpen(!menuOpen)}
-            aria-label="Toggle menu"
+            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+            aria-expanded={menuOpen}
+            aria-controls="mobile-navigation"
           >
             {menuOpen ? <X size={24} /> : <Menu size={24} />}
           </button>
         </div>
 
         {/* Mobile Menu */}
-        <div className={`navbar__mobile ${menuOpen ? 'navbar__mobile--open' : ''}`}>
+        <div id="mobile-navigation" className={`navbar__mobile ${menuOpen ? 'navbar__mobile--open' : ''}`} inert={!menuOpen}>
           {/* Mobile Search Input trigger */}
           <div style={{ padding: '0.75rem 1rem', borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
             <button
@@ -473,7 +483,7 @@ export default function Navbar() {
               <div className="navbar__mobile-header">
                 <Link
                   to={item.path}
-                  className={`navbar__mobile-link ${location.pathname === item.path ? 'navbar__mobile-link--active' : ''}`}
+                  className={`navbar__mobile-link ${isActivePath(item.path) ? 'navbar__mobile-link--active' : ''}`}
                   onClick={() => setMenuOpen(false)}
                 >
                   {item.label}

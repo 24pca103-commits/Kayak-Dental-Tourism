@@ -238,7 +238,8 @@ export const createDoctor = async (req: Request, res: Response): Promise<void> =
     res.status(201).json({ success: true, data: formatDoctor(newDoc) });
   } catch (error: any) {
     console.error('createDoctor error:', error);
-    res.status(400).json({ success: false, message: 'Failed to create doctor', error: error?.message || String(error) });
+    res.status(400).json({ success: false, message: 'Failed to create doctor' });
+    console.error('[Controller error]', error);
   }
 };
 
@@ -299,7 +300,8 @@ export const updateDoctor = async (req: Request, res: Response): Promise<void> =
     res.json({ success: true, data: formatDoctor(updated) });
   } catch (error: any) {
     console.error('updateDoctor error:', error);
-    res.status(400).json({ success: false, message: 'Failed to update doctor', error: error?.message || String(error) });
+    res.status(400).json({ success: false, message: 'Failed to update doctor' });
+    console.error('[Controller error]', error);
   }
 };
 
@@ -323,6 +325,7 @@ export const deleteDoctor = async (req: Request, res: Response): Promise<void> =
     res.json({ success: true, message: 'Doctor deleted' });
   } catch (error: any) {
     console.error('deleteDoctor error:', error);
-    res.status(500).json({ success: false, message: 'Server error', error: error?.message || String(error) });
+    res.status(500).json({ success: false, message: 'Server error' });
+    console.error('[Controller error]', error);
   }
 };

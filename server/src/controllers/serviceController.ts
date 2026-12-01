@@ -315,7 +315,8 @@ export const createService = async (req: Request, res: Response): Promise<void> 
     res.status(201).json({ success: true, data: formatService(newService) });
   } catch (error: any) {
     console.error('createService error:', error);
-    res.status(400).json({ success: false, message: 'Failed to create service', error: error?.message || String(error) });
+    res.status(400).json({ success: false, message: 'Failed to create service' });
+    console.error('[Controller error]', error);
   }
 };
 
@@ -381,7 +382,8 @@ export const updateService = async (req: Request, res: Response): Promise<void> 
     res.json({ success: true, data: formatService(updated) });
   } catch (error: any) {
     console.error('updateService error:', error);
-    res.status(400).json({ success: false, message: 'Failed to update service', error: error?.message || String(error) });
+    res.status(400).json({ success: false, message: 'Failed to update service' });
+    console.error('[Controller error]', error);
   }
 };
 
@@ -405,6 +407,7 @@ export const deleteService = async (req: Request, res: Response): Promise<void> 
     res.json({ success: true, message: 'Service deleted' });
   } catch (error: any) {
     console.error('deleteService error:', error);
-    res.status(500).json({ success: false, message: 'Server error', error: error?.message || String(error) });
+    res.status(500).json({ success: false, message: 'Server error' });
+    console.error('[Controller error]', error);
   }
 };

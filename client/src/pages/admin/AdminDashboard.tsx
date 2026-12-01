@@ -149,7 +149,7 @@ const AdminDashboard: React.FC = () => {
         </div>
 
         {/* Stats Grid */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1.5rem', marginBottom: '2.5rem' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '1.5rem', marginBottom: '2.5rem' }}>
           {STAT_CARDS.map(card => (
             <div key={card.label} style={{ background: 'white', borderRadius: 16, padding: '1.5rem', border: `1px solid ${card.border}`, boxShadow: '0 4px 12px rgba(0,0,0,0.03)', display: 'flex', alignItems: 'center', gap: '1.25rem' }}>
               <div style={{ width: 54, height: 54, borderRadius: 12, background: card.bg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
@@ -358,7 +358,7 @@ const AdminDashboard: React.FC = () => {
                         )}
 
                         <Link
-                          to="/appointments"
+                          to="/admin/appointments"
                           style={{
                             fontSize: '0.8rem',
                             fontWeight: 700,

@@ -41,7 +41,7 @@ const TeamPage: React.FC = () => {
 
       <section className="section">
         <div className="container">
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(280px,1fr))', gap: '1.75rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(min(280px, 100%), 1fr))', gap: '1.75rem' }}>
             {list.map(doc => (
               <div key={doc._id} style={{ background: 'white', border: '1.5px solid var(--gray-100)', borderRadius: 'var(--radius-lg)', overflow: 'hidden', boxShadow: 'var(--shadow-md)', transition: 'var(--transition)', display: 'flex', flexDirection: 'column', height: '100%' }} className="card">
                 <div style={{ height: 200, background: 'linear-gradient(135deg,var(--purple-50),var(--cyan-50))', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', flexShrink: 0 }}>
@@ -81,7 +81,7 @@ const TeamPage: React.FC = () => {
           <h2 className="section-title" style={{ marginBottom: '2.5rem' }}>
             Why Our <span style={{ color: 'var(--purple-600)' }}>Team Stands Out</span>
           </h2>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(220px,1fr))', gap: '1.5rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(min(220px, 100%), 1fr))', gap: '1.5rem' }}>
             {[
               { icon: <Star size={24} />, title: 'Highly Qualified', desc: 'All doctors hold recognized degrees and specialized training.' },
               { icon: <Award size={24} />, title: 'Years of Experience', desc: 'Combined 40+ years of dental expertise across all specializations.' },

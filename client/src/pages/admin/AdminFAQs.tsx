@@ -87,7 +87,7 @@ const AdminFAQs: React.FC = () => {
                 <label className="form-label">Answer *</label>
                 <textarea className="form-input" rows={4} value={form.answer} onChange={e => setForm(p => ({ ...p, answer: e.target.value }))} required />
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))', gap: '1rem' }}>
                 <div className="form-group">
                   <label className="form-label">Display Order</label>
                   <input className="form-input" type="number" value={form.displayOrder} onChange={e => setForm(p => ({ ...p, displayOrder: e.target.value }))} />

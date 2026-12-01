@@ -3,9 +3,10 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME || 'jm9w4a8y',
-  api_key: process.env.CLOUDINARY_API_KEY || '474267154217686',
-  api_secret: process.env.CLOUDINARY_API_SECRET || 'c9Zw0R5Cybd3xeKTzy259pTBUdY',
+  // Credentials must come from the environment — never commit secrets to source.
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET,
   secure: true,
 });
 

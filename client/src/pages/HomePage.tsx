@@ -5,8 +5,6 @@ import {
   ArrowRight, Globe, Target, Heart, Sparkles, Award, ShieldCheck, ChevronLeft, ChevronRight, BookOpen, Eye
 } from 'lucide-react';
 import WhatsAppIcon from '../components/icons/WhatsAppIcon';
-import { servicesAPI, doctorsAPI } from '../services/api';
-import type { Service, Doctor } from '../types';
 import AppointmentModal from '../components/AppointmentModal/AppointmentModal';
 
 import '../styles/HomePage.css';
@@ -105,8 +103,6 @@ const HOME_VIDEOS = [
 /* ═══════════════ HOME PAGE ═══════════════ */
 const HomePage: React.FC = () => {
   const navigate = useNavigate();
-  const [services, setServices] = useState<Service[]>([]);
-  const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [showModal, setShowModal] = useState(false);
   const [whatWeDoIdx, setWhatWeDoIdx] = useState(0);
   const [touchStart, setTouchStart] = useState<number | null>(null);
@@ -261,22 +257,6 @@ const HomePage: React.FC = () => {
     return () => clearInterval(timer);
   }, [isTestimonialHovered, isPlayingVideo]);
 
-  useEffect(() => {
-    Promise.all([
-      servicesAPI.getAll(),
-      doctorsAPI.getAll(),
-    ]).then(([s, d]) => {
-      setServices(s.data?.data || []);
-      setDoctors(d.data?.data || []);
-    }).catch(() => {
-      // Use static fallback data for demo
-      setServices(DEMO_SERVICES);
-      setDoctors(DEMO_DOCTORS);
-    });
-  }, []);
-
-  const displayServices = services.length > 0 ? services : DEMO_SERVICES;
-  const displayDoctors = doctors.length > 0 ? doctors : DEMO_DOCTORS;
 
   return (
     <div className="homepage">
@@ -911,33 +891,10 @@ const HomePage: React.FC = () => {
       </section>
 
       {/* Appointment Modal */}
-      {showModal && <AppointmentModal onClose={() => setShowModal(false)} services={displayServices} doctors={displayDoctors} />}
+      {showModal && <AppointmentModal onClose={() => setShowModal(false)} />}
     </div>
   );
 };
 
-// ─── Static Demo Data (shown when API is unavailable) ──────────────────────
-
-const DEMO_SERVICES: Service[] = [
-  { _id: '1', name: 'Teeth Alignment', slug: 'teeth-alignment', shortDescription: 'Correct misaligned teeth with braces or modern orthodontic solutions.', description: '', benefits: [], treatmentProcess: '', whoNeeds: '', duration: '', image: '', status: 'active', createdAt: '' },
-  { _id: '2', name: 'Teeth Replacement', slug: 'teeth-replacement', shortDescription: 'Restore missing teeth with comfortable and natural-looking solutions.', description: '', benefits: [], treatmentProcess: '', whoNeeds: '', duration: '', image: '', status: 'active', createdAt: '' },
-  { _id: '3', name: 'Smile Designing', slug: 'smile-designing', shortDescription: 'Enhance your smile with personalized cosmetic dental treatments.', description: '', benefits: [], treatmentProcess: '', whoNeeds: '', duration: '', image: '', status: 'active', createdAt: '' },
-  { _id: '4', name: 'Dental Implants', slug: 'dental-implants', shortDescription: 'Restore missing teeth with permanent titanium implants.', description: '', benefits: [], treatmentProcess: '', whoNeeds: '', duration: '', image: '', status: 'active', createdAt: '' },
-  { _id: '5', name: 'Root Canal Treatment', slug: 'root-canal-treatment', shortDescription: 'Save infected teeth with painless modern root canal therapy.', description: '', benefits: [], treatmentProcess: '', whoNeeds: '', duration: '', image: '', status: 'active', createdAt: '' },
-  { _id: '6', name: 'Teeth Whitening', slug: 'teeth-whitening', shortDescription: 'Brighten your smile with professional whitening treatments.', description: '', benefits: [], treatmentProcess: '', whoNeeds: '', duration: '', image: '', status: 'active', createdAt: '' },
-  { _id: '7', name: 'Braces', slug: 'braces', shortDescription: 'Traditional and ceramic braces for effective teeth straightening.', description: '', benefits: [], treatmentProcess: '', whoNeeds: '', duration: '', image: '', status: 'active', createdAt: '' },
-  { _id: '8', name: 'Pediatric Dentistry', slug: 'pediatric-dentistry', shortDescription: 'Gentle dental care specially designed for children.', description: '', benefits: [], treatmentProcess: '', whoNeeds: '', duration: '', image: '', status: 'active', createdAt: '' },
-];
-
-
-
-
-
-const DEMO_DOCTORS: Doctor[] = [
-  { _id: '1', name: 'Dr. Priya Sharma', qualification: 'BDS, MDS', specialization: 'General & Cosmetic Dentist', experience: 12, image: '', description: '', availability: [], status: 'active', createdAt: '' },
-  { _id: '2', name: 'Dr. Ramesh Kumar', qualification: 'BDS, MDS (Orthodontics)', specialization: 'Orthodontist', experience: 10, image: '', description: '', availability: [], status: 'active', createdAt: '' },
-  { _id: '3', name: 'Dr. Anitha Rao', qualification: 'BDS, MDS (Implantology)', specialization: 'Implantologist', experience: 8, image: '', description: '', availability: [], status: 'active', createdAt: '' },
-  { _id: '4', name: 'Dr. Karthik Nair', qualification: 'BDS, MDS (Pediatric)', specialization: 'Pediatric Dentist', experience: 7, image: '', description: '', availability: [], status: 'active', createdAt: '' },
-];
 
 export default HomePage;

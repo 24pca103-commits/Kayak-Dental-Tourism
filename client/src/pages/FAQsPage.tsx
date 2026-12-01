@@ -17,17 +17,18 @@ const DEMO: FAQ[] = [
 ];
 
 const FAQsPage: React.FC = () => {
-  const [faqs, setFaqs] = useState<FAQ[]>([]);
+  const [faqs, setFaqs] = useState<FAQ[] | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
 
   useEffect(() => {
+    // Bug fix: the list is in res.data.data (res.data is the { success, data } envelope).
     faqsAPI.getAll()
-      .then(res => setFaqs(res.data))
+      .then(res => setFaqs(Array.isArray(res.data?.data) ? res.data.data : []))
       .catch(() => setFaqs(DEMO));
   }, []);
 
-  const list = (faqs.length ? faqs : DEMO).filter(f =>
+  const list = (faqs ?? []).filter(f =>
     f.question.toLowerCase().includes(search.toLowerCase()) ||
     f.answer.toLowerCase().includes(search.toLowerCase())
   );
@@ -85,8 +86,13 @@ const FAQsPage: React.FC = () => {
                 )}
               </div>
             ))}
-            {list.length === 0 && (
-              <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--gray-400)' }}>No questions found matching "{search}"</div>
+            {faqs === null && (
+              <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--gray-400)' }} aria-busy="true">Loading questions…</div>
+            )}
+            {faqs !== null && list.length === 0 && (
+              <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--gray-400)' }}>
+                {search ? `No questions found matching "${search}"` : 'No questions have been published yet.'}
+              </div>
             )}
           </div>
         </div>

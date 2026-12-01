@@ -4,17 +4,17 @@ import { Toaster } from 'react-hot-toast';
 import Navbar from './components/Navbar/Navbar';
 import Footer from './components/Footer/Footer';
 import HomePage from './pages/HomePage';
-import ServicesPage from './pages/ServicesPage';
-import ServiceDetailPage from './pages/ServiceDetailPage';
-import TeamPage from './pages/TeamPage';
-import FAQsPage from './pages/FAQsPage';
-import ContactPage from './pages/ContactPage';
-import TestimonialsPage from './pages/TestimonialsPage';
-import AppointmentPage from './pages/AppointmentPage';
-import AboutPage from './pages/AboutPage';
-import DentalTourismPage from './pages/DentalTourismPage';
-import TravelVisaPage from './pages/TravelVisaPage';
-import PatientResourcesPage from './pages/PatientResourcesPage';
+const ServicesPage = React.lazy(() => import('./pages/ServicesPage'));
+const ServiceDetailPage = React.lazy(() => import('./pages/ServiceDetailPage'));
+const TeamPage = React.lazy(() => import('./pages/TeamPage'));
+const FAQsPage = React.lazy(() => import('./pages/FAQsPage'));
+const ContactPage = React.lazy(() => import('./pages/ContactPage'));
+const TestimonialsPage = React.lazy(() => import('./pages/TestimonialsPage'));
+const AppointmentPage = React.lazy(() => import('./pages/AppointmentPage'));
+const AboutPage = React.lazy(() => import('./pages/AboutPage'));
+const DentalTourismPage = React.lazy(() => import('./pages/DentalTourismPage'));
+const TravelVisaPage = React.lazy(() => import('./pages/TravelVisaPage'));
+const PatientResourcesPage = React.lazy(() => import('./pages/PatientResourcesPage'));
 const AdminLoginPage = React.lazy(() => import('./pages/admin/AdminLoginPage'));
 const AdminDashboard = React.lazy(() => import('./pages/admin/AdminDashboard'));
 const AdminAppointments = React.lazy(() => import('./pages/admin/AdminAppointments'));
@@ -23,7 +23,9 @@ const AdminServices = React.lazy(() => import('./pages/admin/AdminServices'));
 const AdminTestimonials = React.lazy(() => import('./pages/admin/AdminTestimonials'));
 const AdminFAQs = React.lazy(() => import('./pages/admin/AdminFAQs'));
 const AdminFeedback = React.lazy(() => import('./pages/admin/AdminFeedback'));
-import NotFoundPage from './pages/NotFoundPage';
+const NotFoundPage = React.lazy(() => import('./pages/NotFoundPage'));
+const PrivacyPolicyPage = React.lazy(() => import('./pages/LegalPage').then((m) => ({ default: m.PrivacyPolicyPage })));
+const TermsPage = React.lazy(() => import('./pages/LegalPage').then((m) => ({ default: m.TermsPage })));
 import { hasValidSession } from './utils/auth';
 import { ArrowUp } from 'lucide-react';
 import WhatsAppIcon from './components/icons/WhatsAppIcon';
@@ -47,6 +49,8 @@ const PAGE_TITLES: Record<string, string> = {
   '/online-consultation': `Free Online Consultation | ${SITE_NAME}`,
   '/book-appointment': `Book an Appointment | ${SITE_NAME}`,
   '/admin/login': `Admin Login | ${SITE_NAME}`,
+  '/privacy-policy': `Privacy Policy | ${SITE_NAME}`,
+  '/terms': `Terms of Service | ${SITE_NAME}`,
 };
 
 const titleFor = (pathname: string): string => {
@@ -113,7 +117,9 @@ const PublicLayout: React.FC = () => {
   return (
     <>
       <Navbar />
-      <Outlet />
+      <React.Suspense fallback={<div style={{ minHeight: "70vh" }} aria-busy="true" />}>
+        <Outlet />
+      </React.Suspense>
       <Footer />
 
       {/* ── Floating Action Buttons (Scroll-to-top, Instagram, WhatsApp) ── */}
@@ -194,6 +200,8 @@ const App: React.FC = () => {
           <Route path="/testimonials" element={<TestimonialsPage />} />
           <Route path="/online-consultation" element={<AppointmentPage />} />
           <Route path="/book-appointment" element={<AppointmentPage />} />
+          <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
+          <Route path="/terms" element={<TermsPage />} />
           {/* Legacy / common alias URLs */}
           <Route path="/appointment" element={<Navigate to="/book-appointment" replace />} />
           <Route path="/home" element={<Navigate to="/" replace />} />

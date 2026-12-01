@@ -163,10 +163,9 @@ const DentalTourismPage: React.FC = () => {
   useEffect(() => {
     loadPublishedVideos();
 
-    // Auto-poll published videos every 2.5s for live cross-origin admin updates
-    const pollInterval = setInterval(() => {
-      loadPublishedVideos();
-    }, 2500);
+    // Refresh when the visitor returns to this tab (no constant background polling).
+    const onVisible = () => { if (document.visibilityState === 'visible') loadPublishedVideos(); };
+    document.addEventListener('visibilitychange', onVisible);
 
     window.addEventListener('storage', loadPublishedVideos);
     let bc: BroadcastChannel | null = null;
@@ -176,7 +175,7 @@ const DentalTourismPage: React.FC = () => {
     } catch { }
 
     return () => {
-      clearInterval(pollInterval);
+      document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('storage', loadPublishedVideos);
       if (bc) bc.close();
     };

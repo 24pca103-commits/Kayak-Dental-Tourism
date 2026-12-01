@@ -1,9 +1,7 @@
 import { Request, Response } from 'express';
-import path from 'path';
-import fs from 'fs';
-import prisma, { isDbOnline } from '../config/prisma';
+import { createStore, compact, toArray } from '../store';
+import { cleanStr } from '../middleware/security';
 
-const FAQS_DATA_FILE = path.join(__dirname, '../../data/faqs.json');
 
 const INITIAL_FAQS = [
   {
@@ -80,186 +78,106 @@ const INITIAL_FAQS = [
   },
 ];
 
-function loadFAQsFromDisk(): any[] {
-  try {
-    if (fs.existsSync(FAQS_DATA_FILE)) {
-      const raw = fs.readFileSync(FAQS_DATA_FILE, 'utf-8');
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
-      }
-    }
-    fs.mkdirSync(path.dirname(FAQS_DATA_FILE), { recursive: true });
-    fs.writeFileSync(FAQS_DATA_FILE, JSON.stringify(INITIAL_FAQS, null, 2), 'utf-8');
-    return INITIAL_FAQS;
-  } catch (err) {
-    console.error('Error reading faqs.json:', err);
-    return INITIAL_FAQS;
-  }
-}
-
-function saveFAQsToDisk(list: any[]) {
-  try {
-    fs.mkdirSync(path.dirname(FAQS_DATA_FILE), { recursive: true });
-    fs.writeFileSync(FAQS_DATA_FILE, JSON.stringify(list, null, 2), 'utf-8');
-  } catch (err) {
-    console.error('Error writing faqs.json:', err);
-  }
-}
 
 const formatFAQ = (f: any) => ({
   ...f,
-  id: f.id,
   _id: String(f.id),
+  displayOrder: Number(f.displayOrder) || 0,
+  status: f.status === 'inactive' ? 'inactive' : 'active',
 });
 
-export const getFAQs = async (_req: Request, res: Response): Promise<void> => {
-  if (!isDbOnline()) {
-    const list = loadFAQsFromDisk()
-      .filter((f) => f.status === 'active')
-      .sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0));
-    res.json({ success: true, data: list.map(formatFAQ) });
-    return;
-  }
+export const faqStore = createStore({
+  model: 'fAQ',
+  file: 'faqs.json',
+  seed: INITIAL_FAQS,
+  orderBy: [{ displayOrder: 'asc' }, { id: 'asc' }],
+  sort: (a, b) =>
+    (Number(a.displayOrder) || 0) - (Number(b.displayOrder) || 0) || (Number(a.id) || 0) - (Number(b.id) || 0),
+  format: formatFAQ,
+  toDb: (f) => compact({ question: f.question, answer: f.answer, status: f.status, displayOrder: f.displayOrder }),
+});
 
+const readBody = (body: any, partial: boolean) => {
+  const data: Record<string, any> = {};
+  const errors: string[] = [];
+  const has = (k: string) => body[k] !== undefined;
+  if (!partial || has('question')) {
+    data.question = cleanStr(body.question, 500);
+    if (data.question.length < 5) errors.push('Question is required.');
+  }
+  if (!partial || has('answer')) {
+    data.answer = cleanStr(body.answer, 5000);
+    if (data.answer.length < 2) errors.push('Answer is required.');
+  }
+  if (!partial || has('displayOrder')) {
+    const n = parseInt(body.displayOrder ?? '0', 10);
+    data.displayOrder = isNaN(n) ? 0 : Math.min(Math.max(n, 0), 9999);
+  }
+  if (!partial || has('status')) data.status = body.status === 'inactive' ? 'inactive' : 'active';
+  return { data, errors };
+};
+
+const fail = (res: Response, err: unknown, msg = 'Server error') => {
+  console.error('[faqs]', err);
+  res.status(500).json({ success: false, message: msg });
+};
+
+export const getFAQs = async (_req: Request, res: Response): Promise<void> => {
   try {
-    const faqs = await prisma.fAQ.findMany({
-      where: { status: 'active' },
-      orderBy: [{ displayOrder: 'asc' }, { createdAt: 'asc' }],
-    });
-    res.json({ success: true, data: faqs.map(formatFAQ) });
-  } catch (error: any) {
-    const list = loadFAQsFromDisk()
-      .filter((f) => f.status === 'active')
-      .sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0));
-    res.json({ success: true, data: list.map(formatFAQ) });
+    res.json({ success: true, data: await faqStore.list({ status: 'active' }) });
+  } catch (err) {
+    fail(res, err);
   }
 };
 
 export const getAllFAQs = async (_req: Request, res: Response): Promise<void> => {
-  if (!isDbOnline()) {
-    const list = loadFAQsFromDisk().sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0));
-    res.json({ success: true, data: list.map(formatFAQ) });
-    return;
-  }
-
   try {
-    const faqs = await prisma.fAQ.findMany({
-      orderBy: [{ displayOrder: 'asc' }, { createdAt: 'asc' }],
-    });
-    res.json({ success: true, data: faqs.map(formatFAQ) });
-  } catch (error: any) {
-    const list = loadFAQsFromDisk().sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0));
-    res.json({ success: true, data: list.map(formatFAQ) });
+    res.json({ success: true, data: await faqStore.list() });
+  } catch (err) {
+    fail(res, err);
   }
 };
 
 export const createFAQ = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { question, answer, displayOrder, status } = req.body;
-    const newId = Date.now();
-    const newFAQ = {
-      id: newId,
-      _id: String(newId),
-      question: String(question || '').trim(),
-      answer: String(answer || '').trim(),
-      displayOrder: parseInt(displayOrder || '0'),
-      status: status === 'inactive' ? 'inactive' : 'active',
-      createdAt: new Date().toISOString(),
-    };
-
-    const list = loadFAQsFromDisk();
-    saveFAQsToDisk([newFAQ, ...list]);
-
-    if (isDbOnline()) {
-      try {
-        const dbFAQ = await prisma.fAQ.create({
-          data: {
-            question: newFAQ.question,
-            answer: newFAQ.answer,
-            displayOrder: newFAQ.displayOrder,
-            status: newFAQ.status as any,
-          },
-        });
-        newFAQ.id = dbFAQ.id;
-        newFAQ._id = String(dbFAQ.id);
-      } catch {
-        // ignore DB offline
-      }
+    const { data, errors } = readBody(req.body || {}, false);
+    if (errors.length) {
+      res.status(400).json({ success: false, message: errors[0], errors });
+      return;
     }
-
-    res.status(201).json({ success: true, data: formatFAQ(newFAQ) });
-  } catch (error: any) {
-    console.error('createFAQ error:', error);
-    res.status(400).json({ success: false, message: 'Failed to create FAQ' });
-    console.error('[Controller error]', error);
+    res.status(201).json({ success: true, data: await faqStore.create(data) });
+  } catch (err) {
+    fail(res, err, 'Failed to create FAQ');
   }
 };
 
 export const updateFAQ = async (req: Request, res: Response): Promise<void> => {
   try {
-    const rawId = req.params.id;
-    const id = parseInt(rawId);
-
-    const list = loadFAQsFromDisk();
-    const index = list.findIndex((f) => f._id === rawId || f.id === id);
-
-    if (index === -1) {
+    const { data, errors } = readBody(req.body || {}, true);
+    if (errors.length) {
+      res.status(400).json({ success: false, message: errors[0], errors });
+      return;
+    }
+    const updated = await faqStore.update(req.params.id, data);
+    if (!updated) {
       res.status(404).json({ success: false, message: 'FAQ not found' });
       return;
     }
-
-    const existing = list[index];
-    const updateData: any = {};
-    if (req.body.question !== undefined) updateData.question = String(req.body.question).trim();
-    if (req.body.answer !== undefined) updateData.answer = String(req.body.answer).trim();
-    if (req.body.displayOrder !== undefined) updateData.displayOrder = parseInt(req.body.displayOrder);
-    if (req.body.status !== undefined) updateData.status = req.body.status === 'inactive' ? 'inactive' : 'active';
-
-    const updated = { ...existing, ...updateData };
-    list[index] = updated;
-    saveFAQsToDisk(list);
-
-    if (isDbOnline() && !isNaN(id)) {
-      try {
-        await prisma.fAQ.update({
-          where: { id },
-          data: updateData,
-        });
-      } catch {
-        // ignore DB offline
-      }
-    }
-
-    res.json({ success: true, data: formatFAQ(updated) });
-  } catch (error: any) {
-    console.error('updateFAQ error:', error);
-    res.status(400).json({ success: false, message: 'Failed to update FAQ' });
-    console.error('[Controller error]', error);
+    res.json({ success: true, data: updated });
+  } catch (err) {
+    fail(res, err, 'Failed to update FAQ');
   }
 };
 
 export const deleteFAQ = async (req: Request, res: Response): Promise<void> => {
   try {
-    const rawId = req.params.id;
-    const id = parseInt(rawId);
-
-    const list = loadFAQsFromDisk();
-    const updated = list.filter((f) => f._id !== rawId && f.id !== id);
-    saveFAQsToDisk(updated);
-
-    if (isDbOnline() && !isNaN(id)) {
-      try {
-        await prisma.fAQ.delete({ where: { id } });
-      } catch {
-        // ignore DB offline
-      }
+    const ok = await faqStore.remove(req.params.id);
+    if (!ok) {
+      res.status(404).json({ success: false, message: 'FAQ not found' });
+      return;
     }
-
     res.json({ success: true, message: 'FAQ deleted' });
-  } catch (error: any) {
-    console.error('deleteFAQ error:', error);
-    res.status(500).json({ success: false, message: 'Server error' });
-    console.error('[Controller error]', error);
+  } catch (err) {
+    fail(res, err);
   }
 };

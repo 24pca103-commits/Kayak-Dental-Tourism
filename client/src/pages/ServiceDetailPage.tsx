@@ -2,8 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, CheckCircle, Clock, Users, ChevronDown, ChevronUp, ArrowRight } from 'lucide-react';
 import WhatsAppIcon from '../components/icons/WhatsAppIcon';
-import { servicesAPI, doctorsAPI } from '../services/api';
-import type { Service, Doctor } from '../types';
+import { servicesAPI } from '../services/api';
+import type { Service } from '../types';
 import AppointmentModal from '../components/AppointmentModal/AppointmentModal';
 import '../styles/ServiceDetailPage.css';
 
@@ -306,7 +306,6 @@ const ServiceDetailPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
   const [service, setService] = useState<Service | null>(null);
-  const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [openFaq, setOpenFaq] = useState<number | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -319,10 +318,7 @@ const ServiceDetailPage: React.FC = () => {
 
     const demo = SLUG_DATA[slug];
 
-    Promise.all([
-      servicesAPI.getBySlug(slug),
-      doctorsAPI.getAll(),
-    ]).then(([s, d]) => {
+    servicesAPI.getBySlug(slug).then((s) => {
       const apiService = s.data?.data;
       if (apiService && apiService.name) {
         setService({
@@ -338,7 +334,6 @@ const ServiceDetailPage: React.FC = () => {
       } else if (demo) {
         setService({ _id: slug, slug, image: '', status: 'active', createdAt: '', ...demo } as Service);
       }
-      setDoctors(d.data?.data || []);
     }).catch(() => {
       if (demo) {
         setService({ _id: slug, slug, image: '', status: 'active', createdAt: '', ...demo } as Service);
@@ -546,7 +541,7 @@ const ServiceDetailPage: React.FC = () => {
         </div>
       </section>
 
-      {showModal && <AppointmentModal onClose={() => setShowModal(false)} services={[]} doctors={doctors} preselectedService={service.name} />}
+      {showModal && <AppointmentModal onClose={() => setShowModal(false)} preselectedService={service.name} />}
     </div>
   );
 };

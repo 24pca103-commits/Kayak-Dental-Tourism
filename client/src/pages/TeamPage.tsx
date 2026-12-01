@@ -13,21 +13,19 @@ const DEMO: Doctor[] = [
 ];
 
 const TeamPage: React.FC = () => {
-  const [doctors, setDoctors] = useState<Doctor[]>([]);
+  const [doctors, setDoctors] = useState<Doctor[] | null>(null);
   const [showModal, setShowModal] = useState(false);
-  const [preselectedDoctor, setPreselectedDoctor] = useState('');
 
   useEffect(() => {
     document.title = 'Our Team | KAYAL Dental Care';
-    doctorsAPI.getAll().then(r => setDoctors(r.data?.data || [])).catch(() => setDoctors(DEMO));
+    doctorsAPI.getAll().then(r => setDoctors(Array.isArray(r.data?.data) ? r.data.data : [])).catch(() => setDoctors(DEMO));
   }, []);
 
-  const list = doctors.length > 0 ? doctors : DEMO;
+  // Admin-managed doctors win; demo list only when the server is unreachable.
+  const list = doctors ?? [];
 
-  const handleBookDoctor = (docName: string) => {
-    setPreselectedDoctor(docName);
-    setShowModal(true);
-  };
+  // Every booking button opens the same general booking form.
+  const handleBookDoctor = () => setShowModal(true);
 
   return (
     <div style={{ paddingTop: '70px' }}>
@@ -65,7 +63,7 @@ const TeamPage: React.FC = () => {
                     </div>
                     {doc.description && <p style={{ fontSize: '0.825rem', color: 'var(--gray-600)', lineHeight: 1.6, marginBottom: '1rem' }}>{doc.description}</p>}
                   </div>
-                  <button className="btn btn-primary btn-sm w-full" style={{ marginTop: 'auto', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem', color: '#ffffff' }} onClick={() => handleBookDoctor(doc.name)}>
+                  <button className="btn btn-primary btn-sm w-full" style={{ marginTop: 'auto', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem', color: '#ffffff' }} onClick={handleBookDoctor}>
                     Book a Consultation <ArrowRight size={15} color="currentColor" style={{ color: 'currentColor', stroke: 'currentColor' }} />
                   </button>
                 </div>
@@ -101,7 +99,7 @@ const TeamPage: React.FC = () => {
         </div>
       </section>
 
-      {showModal && <AppointmentModal onClose={() => { setShowModal(false); setPreselectedDoctor(''); }} services={[]} doctors={list} preselectedDoctor={preselectedDoctor} />}
+      {showModal && <AppointmentModal onClose={() => setShowModal(false)} />}
     </div>
   );
 };

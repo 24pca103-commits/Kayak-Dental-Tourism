@@ -113,6 +113,20 @@ export const sendConfirmationEmail = async (raw: ContactEmailData): Promise<void
   }
 };
 
+/** Human-readable status names used in emails. */
+const STATUS_TEXT: Record<string, string> = {
+  pending: 'Pending',
+  confirmed: 'Confirmed',
+  rescheduled: 'Rescheduled',
+  completed: 'Completed',
+  cancelled: 'Cancelled',
+  new: 'New',
+  under_review: 'Under Review',
+  plan_sent: 'Treatment Plan Sent',
+  booked_visit: 'Visit Booked',
+  closed: 'Closed',
+};
+
 export interface StatusNotificationData {
   patientName: string;
   email: string;
@@ -132,7 +146,7 @@ export interface StatusNotificationData {
 export const sendStatusNotificationEmail = async (raw: StatusNotificationData): Promise<void> => {
   const data = escapeFields(raw);
   const clinicName = 'Kayal Dental Tourism';
-  const clinicPhone = '+91 93611 96419 / +91 94864 22933';
+  const clinicPhone = '+91 93611 96419';
   const whatsappUrl = 'https://wa.me/919361196419';
 
   const dateFormatted = data.appointmentDate
@@ -211,6 +225,59 @@ export const sendStatusNotificationEmail = async (raw: StatusNotificationData): 
       `;
       break;
 
+    /* ── Online consultation flow ── */
+    case 'under_review':
+      subject = `🔍 We're Reviewing Your Case - ${clinicName}`;
+      headline = 'Your Case Is Under Review';
+      badgeColor = '#b45309';
+      badgeBg = '#fef3c7';
+      messageBody = `
+        <p style="color: #374151; font-size: 15px; line-height: 1.6;">
+          Thank you for your online consultation request. Our dental specialists are now reviewing your details, photos and reports.
+        </p>
+        <p style="color: #374151; font-size: 15px; line-height: 1.6;">
+          You will receive your personalised treatment plan and cost estimate shortly.
+        </p>
+      `;
+      break;
+
+    case 'plan_sent':
+      subject = `📋 Your Treatment Plan Is Ready - ${clinicName}`;
+      headline = 'Your Treatment Plan & Estimate';
+      badgeColor = '#047857';
+      badgeBg = '#d1fae5';
+      messageBody = `
+        <p style="color: #374151; font-size: 15px; line-height: 1.6;">
+          Our specialists have reviewed your case. Your recommended treatment plan and estimated cost are below.
+        </p>
+        <p style="color: #374151; font-size: 15px; line-height: 1.6;">
+          When you're ready, reply to this email or message us on WhatsApp and we'll book your clinic visit and help with travel arrangements.
+        </p>
+      `;
+      break;
+
+    case 'closed':
+      subject = `Your Online Consultation - ${clinicName}`;
+      headline = 'Consultation Closed';
+      badgeColor = '#475569';
+      badgeBg = '#f1f5f9';
+      messageBody = `
+        <p style="color: #374151; font-size: 15px; line-height: 1.6;">
+          We've closed your online consultation request. If you'd like to continue with treatment in the future, simply contact us — we'll be happy to help.
+        </p>
+      `;
+      break;
+
+    case 'new':
+      subject = `We've Re-opened Your Consultation - ${clinicName}`;
+      headline = 'Consultation Re-opened';
+      messageBody = `
+        <p style="color: #374151; font-size: 15px; line-height: 1.6;">
+          Your online consultation request has been re-opened. Our team will review it and get back to you soon.
+        </p>
+      `;
+      break;
+
     default:
       subject = `Update on Your Appointment - ${clinicName}`;
       headline = 'Appointment Status Update';
@@ -237,7 +304,7 @@ export const sendStatusNotificationEmail = async (raw: StatusNotificationData): 
 
       <div style="padding: 32px 28px;">
         <div style="display: inline-block; padding: 6px 14px; border-radius: 50px; background: ${badgeBg}; color: ${badgeColor}; font-weight: 700; font-size: 12px; text-transform: uppercase; margin-bottom: 16px;">
-          Status: ${data.status}
+          Status: ${STATUS_TEXT[data.status] || data.status}
         </div>
 
         <h2 style="color: #1e1b4b; margin: 0 0 12px; font-size: 22px;">${headline}</h2>

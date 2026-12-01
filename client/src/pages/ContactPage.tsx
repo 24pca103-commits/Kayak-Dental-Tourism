@@ -1,8 +1,6 @@
 import React, { useState, useRef } from 'react';
-import { MapPin, Phone, Mail, Clock, Send, CheckCircle, Video, X, Star, Loader2, CheckCircle2, ExternalLink, Globe, Sparkles } from 'lucide-react';
+import { MapPin, Phone, Mail, Clock, Send, CheckCircle, Video, X, Star, Loader2, CheckCircle2, ExternalLink, Globe } from 'lucide-react';
 import WhatsAppIcon from '../components/icons/WhatsAppIcon';
-import InstagramIcon from '../components/icons/InstagramIcon';
-import LinktreeIcon from '../components/icons/LinktreeIcon';
 import { appointmentsAPI, feedbackAPI } from '../services/api';
 import { sendRealtimeEmail } from '../services/emailService';
 import { saveVideoBlob } from '../utils/videoStorage';
@@ -24,7 +22,6 @@ const ContactPage: React.FC = () => {
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
-  const [activeBranch, setActiveBranch] = useState<'ramanathapuram' | 'thudiyalur'>('ramanathapuram');
 
   const branches = [
     {
@@ -40,22 +37,9 @@ const ContactPage: React.FC = () => {
       googlePageUrl: 'https://www.google.com/search?q=Kayal+Dental+Care+Ramanathapuram',
       whatsappUrl: 'https://wa.me/919361196419?text=Hello%20Kayal%20Dental%20Care%20Ramanathapuram',
     },
-    {
-      id: 'thudiyalur' as const,
-      name: 'Thudiyalur Clinic',
-      badge: 'Thudiyalur Branch',
-      phone: '+91 94864 22933',
-      phoneHref: 'tel:+919486422933',
-      address: 'Bus stop, 3/555 R, Harish Complex 1st floor, Gandhi Nagar, NGGO Colony Rd, Bharathiyar Nagar, K. Vadamadurai, Kurudampalayam, Coimbatore, Tamil Nadu 641017',
-      shortAddress: 'Harish Complex 1st Floor, NGGO Colony Rd, Thudiyalur, Coimbatore - 641017',
-      mapEmbedUrl: 'https://maps.google.com/maps?q=Harish%20Complex%2C%20Gandhi%20Nagar%2C%20NGGO%20Colony%20Rd%2C%20Thudiyalur%2C%20Coimbatore%20641017&t=&z=17&ie=UTF8&iwloc=&output=embed',
-      googleMapsUrl: 'https://maps.app.goo.gl/GPBrH5RUoKgdUdGX7',
-      googlePageUrl: 'https://share.google/vdzMnyvpsG2FB8kp5',
-      whatsappUrl: 'https://wa.me/919486422933?text=Hello%20Kayal%20Dental%20Care%20Thudiyalur',
-    },
   ];
 
-  const currentBranch = branches.find(b => b.id === activeBranch) || branches[0];
+  const currentBranch = branches[0];
 
   // Video upload & progress states
   const [videoFile, setVideoFile] = useState<File | null>(null);
@@ -430,26 +414,11 @@ const ContactPage: React.FC = () => {
             <div id="details" className="contact-info-col" style={{ scrollMarginTop: '110px' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1.25rem' }}>
                 <h2 style={{ fontSize: '1.3rem', fontWeight: 700, color: 'var(--purple-700)', margin: 0 }}>Clinic Locations &amp; Contacts</h2>
-                <span className="contact-branch-pill">2 Coimbatore Branches</span>
+                <span className="contact-branch-pill">Ramanathapuram, Coimbatore</span>
               </div>
 
-              {/* Branch Selector Tabs */}
-              <div id="locations" className="contact-branch-tabs" style={{ scrollMarginTop: '110px' }}>
-                {branches.map((b) => (
-                  <button
-                    key={b.id}
-                    type="button"
-                    className={`contact-branch-tab ${activeBranch === b.id ? 'active' : ''}`}
-                    onClick={() => setActiveBranch(b.id)}
-                  >
-                    <MapPin size={15} color={activeBranch === b.id ? 'var(--purple-700)' : 'var(--gray-500)'} />
-                    <span>{b.name.replace(' Clinic', '')}</span>
-                  </button>
-                ))}
-              </div>
-
-              {/* Active Branch Info Card */}
-              <div className="contact-branch-card">
+              {/* Clinic Info Card */}
+              <div id="locations" className="contact-branch-card" style={{ scrollMarginTop: '110px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.75rem' }}>
                   <div>
                     <h3 style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--purple-800)', margin: '0 0 0.25rem 0' }}>
@@ -571,83 +540,6 @@ const ContactPage: React.FC = () => {
                   >
                     Open in Google Maps ↗
                   </a>
-                </div>
-              </div>
-
-              {/* Official Social Media & Linktree Hub */}
-              <div className="contact-social-section">
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.4rem' }}>
-                  <h3 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--purple-800)', margin: 0 }}>
-                    Connect &amp; Follow Us
-                  </h3>
-                  <a
-                    href="https://linktr.ee/kayaldental"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{ fontSize: '0.78rem', color: '#10b981', fontWeight: 600, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                  >
-                    linktr.ee/kayaldental ↗
-                  </a>
-                </div>
-
-                <div className="contact-social-grid">
-                  <a
-                    href="https://wa.me/9361196419"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="contact-social-card"
-                    style={{ borderColor: '#bbf7d0', background: '#f0fdf4' }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '0.3rem' }}>
-                      <WhatsAppIcon size={20} color="#25D366" />
-                      <strong style={{ fontSize: '0.85rem', color: '#15803d' }}>WhatsApp</strong>
-                    </div>
-                    <span style={{ fontSize: '0.78rem', color: '#166534', fontWeight: 600 }}>+91 93611 96419</span>
-                    <span style={{ fontSize: '0.72rem', color: '#4b5563', marginTop: '0.2rem' }}>Direct Chat &amp; Booking</span>
-                  </a>
-
-                  <a
-                    href="https://instagram.com/kayal_dentalcare"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="contact-social-card"
-                    style={{ borderColor: '#fbcfe8', background: '#fdf2f8' }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '0.3rem' }}>
-                      <InstagramIcon size={18} color="#E1306C" />
-                      <strong style={{ fontSize: '0.85rem', color: '#be185d' }}>Instagram</strong>
-                    </div>
-                    <span style={{ fontSize: '0.78rem', color: '#9d174d', fontWeight: 600 }}>@kayal_dentalcare</span>
-                    <span style={{ fontSize: '0.72rem', color: '#4b5563', marginTop: '0.2rem' }}>Reels &amp; Smile Stories</span>
-                  </a>
-
-                  <a
-                    href="https://linktr.ee/kayaldental"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="contact-social-card"
-                    style={{ borderColor: '#a7f3d0', background: '#ecfdf5' }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '0.3rem' }}>
-                      <LinktreeIcon size={18} color="#10b981" />
-                      <strong style={{ fontSize: '0.85rem', color: '#047857' }}>Linktree Hub</strong>
-                    </div>
-                    <span style={{ fontSize: '0.78rem', color: '#065f46', fontWeight: 600 }}>kayaldental</span>
-                    <span style={{ fontSize: '0.72rem', color: '#4b5563', marginTop: '0.2rem' }}>All Links &amp; Profiles</span>
-                  </a>
-                </div>
-
-                {/* Slogan & Dental Tourism Badge from Linktree */}
-                <div className="contact-tagline-card">
-                  <Sparkles size={20} color="#591995" style={{ flexShrink: 0 }} />
-                  <div>
-                    <div style={{ fontSize: '0.82rem', color: '#451271', fontWeight: 700 }}>
-                      ✈️ Dental Tourism • 🌎 Creating Smiles Across the World
-                    </div>
-                    <div style={{ fontSize: '0.78rem', color: '#6b7280', fontWeight: 500, marginTop: '2px' }}>
-                      ✨ Your Smile, Our Happiness
-                    </div>
-                  </div>
                 </div>
               </div>
             </div>

@@ -1,9 +1,8 @@
 import { Request, Response } from 'express';
-import path from 'path';
-import fs from 'fs';
-import prisma, { isDbOnline } from '../config/prisma';
+import { createStore, compact, toArray } from '../store';
+import { persistUpload } from '../services/uploads';
+import { cleanStr } from '../middleware/security';
 
-const TESTIMONIALS_DATA_FILE = path.join(__dirname, '../../data/testimonials.json');
 
 const INITIAL_TESTIMONIALS = [
   {
@@ -48,186 +47,109 @@ const INITIAL_TESTIMONIALS = [
   }
 ];
 
-function loadTestimonialsFromDisk(): any[] {
-  try {
-    if (fs.existsSync(TESTIMONIALS_DATA_FILE)) {
-      const raw = fs.readFileSync(TESTIMONIALS_DATA_FILE, 'utf-8');
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
-      }
-    }
-    fs.mkdirSync(path.dirname(TESTIMONIALS_DATA_FILE), { recursive: true });
-    fs.writeFileSync(TESTIMONIALS_DATA_FILE, JSON.stringify(INITIAL_TESTIMONIALS, null, 2), 'utf-8');
-    return INITIAL_TESTIMONIALS;
-  } catch (err) {
-    console.error('Error reading testimonials.json:', err);
-    return INITIAL_TESTIMONIALS;
-  }
-}
-
-function saveTestimonialsToDisk(list: any[]) {
-  try {
-    fs.mkdirSync(path.dirname(TESTIMONIALS_DATA_FILE), { recursive: true });
-    fs.writeFileSync(TESTIMONIALS_DATA_FILE, JSON.stringify(list, null, 2), 'utf-8');
-  } catch (err) {
-    console.error('Error writing testimonials.json:', err);
-  }
-}
 
 const formatTestimonial = (t: any) => ({
   ...t,
-  id: t.id,
   _id: String(t.id),
+  rating: Math.min(Math.max(Number(t.rating) || 5, 1), 5),
+  status: t.status === 'inactive' ? 'inactive' : 'active',
 });
 
-export const getTestimonials = async (_req: Request, res: Response): Promise<void> => {
-  if (!isDbOnline()) {
-    const list = loadTestimonialsFromDisk().filter((t) => t.status === 'active');
-    res.json({ success: true, data: list.map(formatTestimonial) });
-    return;
-  }
+export const testimonialStore = createStore({
+  model: 'testimonial',
+  file: 'testimonials.json',
+  seed: INITIAL_TESTIMONIALS,
+  orderBy: { createdAt: 'desc' },
+  sort: (a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')),
+  format: formatTestimonial,
+  toDb: (t) => compact({ patientName: t.patientName, review: t.review, rating: t.rating, image: t.image, status: t.status }),
+});
 
+const readBody = (body: any, partial: boolean) => {
+  const data: Record<string, any> = {};
+  const errors: string[] = [];
+  const has = (k: string) => body[k] !== undefined;
+  if (!partial || has('patientName')) {
+    data.patientName = cleanStr(body.patientName, 100);
+    if (data.patientName.length < 2) errors.push('Patient name is required.');
+  }
+  if (!partial || has('review')) {
+    data.review = cleanStr(body.review, 3000);
+    if (data.review.length < 5) errors.push('Review text is required.');
+  }
+  if (!partial || has('rating')) {
+    const r = parseInt(body.rating ?? '5', 10);
+    data.rating = r >= 1 && r <= 5 ? r : 5;
+  }
+  if (!partial || has('status')) data.status = body.status === 'inactive' ? 'inactive' : 'active';
+  if (has('image') && typeof body.image === 'string') data.image = cleanStr(body.image, 2048);
+  return { data, errors };
+};
+
+const fail = (res: Response, err: unknown, msg = 'Server error') => {
+  console.error('[testimonials]', err);
+  res.status(500).json({ success: false, message: msg });
+};
+
+export const getTestimonials = async (_req: Request, res: Response): Promise<void> => {
   try {
-    const testimonials = await prisma.testimonial.findMany({
-      where: { status: 'active' },
-      orderBy: { createdAt: 'desc' },
-    });
-    res.json({ success: true, data: testimonials.map(formatTestimonial) });
-  } catch (error: any) {
-    const list = loadTestimonialsFromDisk().filter((t) => t.status === 'active');
-    res.json({ success: true, data: list.map(formatTestimonial) });
+    res.json({ success: true, data: await testimonialStore.list({ status: 'active' }) });
+  } catch (err) {
+    fail(res, err);
   }
 };
 
 export const getAllTestimonials = async (_req: Request, res: Response): Promise<void> => {
-  if (!isDbOnline()) {
-    const list = loadTestimonialsFromDisk();
-    res.json({ success: true, data: list.map(formatTestimonial) });
-    return;
-  }
-
   try {
-    const testimonials = await prisma.testimonial.findMany({
-      orderBy: { createdAt: 'desc' },
-    });
-    res.json({ success: true, data: testimonials.map(formatTestimonial) });
-  } catch (error: any) {
-    const list = loadTestimonialsFromDisk();
-    res.json({ success: true, data: list.map(formatTestimonial) });
+    res.json({ success: true, data: await testimonialStore.list() });
+  } catch (err) {
+    fail(res, err);
   }
 };
 
 export const createTestimonial = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { patientName, review, rating, status } = req.body;
-    const newId = Date.now();
-    const newTestimonial = {
-      id: newId,
-      _id: String(newId),
-      patientName: String(patientName || '').trim(),
-      review: String(review || '').trim(),
-      rating: parseInt(rating || '5'),
-      image: req.file ? `/uploads/${req.file.filename}` : req.body.image || '',
-      status: status === 'inactive' ? 'inactive' : 'active',
-      createdAt: new Date().toISOString(),
-    };
-
-    const list = loadTestimonialsFromDisk();
-    saveTestimonialsToDisk([newTestimonial, ...list]);
-
-    if (isDbOnline()) {
-      try {
-        const dbTestimonial = await prisma.testimonial.create({
-          data: {
-            patientName: newTestimonial.patientName,
-            review: newTestimonial.review,
-            rating: newTestimonial.rating,
-            image: newTestimonial.image,
-            status: newTestimonial.status as any,
-          },
-        });
-        newTestimonial.id = dbTestimonial.id;
-        newTestimonial._id = String(dbTestimonial.id);
-      } catch {
-        // ignore DB offline
-      }
+    const { data, errors } = readBody(req.body || {}, false);
+    if (errors.length) {
+      res.status(400).json({ success: false, message: errors[0], errors });
+      return;
     }
-
-    res.status(201).json({ success: true, data: formatTestimonial(newTestimonial) });
-  } catch (error: any) {
-    console.error('createTestimonial error:', error);
-    res.status(400).json({ success: false, message: 'Failed to create testimonial' });
-    console.error('[Controller error]', error);
+    if (req.file) data.image = await persistUpload(req.file);
+    data.image = data.image || '';
+    res.status(201).json({ success: true, data: await testimonialStore.create(data) });
+  } catch (err) {
+    fail(res, err, 'Failed to create testimonial');
   }
 };
 
 export const updateTestimonial = async (req: Request, res: Response): Promise<void> => {
   try {
-    const rawId = req.params.id;
-    const id = parseInt(rawId);
-
-    const list = loadTestimonialsFromDisk();
-    const index = list.findIndex((t) => t._id === rawId || t.id === id);
-
-    if (index === -1) {
+    const { data, errors } = readBody(req.body || {}, true);
+    if (errors.length) {
+      res.status(400).json({ success: false, message: errors[0], errors });
+      return;
+    }
+    if (req.file) data.image = await persistUpload(req.file);
+    const updated = await testimonialStore.update(req.params.id, data);
+    if (!updated) {
       res.status(404).json({ success: false, message: 'Testimonial not found' });
       return;
     }
-
-    const existing = list[index];
-    const updateData: any = {};
-    if (req.body.patientName !== undefined) updateData.patientName = String(req.body.patientName).trim();
-    if (req.body.review !== undefined) updateData.review = String(req.body.review).trim();
-    if (req.body.rating !== undefined) updateData.rating = parseInt(req.body.rating);
-    if (req.body.status !== undefined) updateData.status = req.body.status === 'inactive' ? 'inactive' : 'active';
-    if (req.file) updateData.image = `/uploads/${req.file.filename}`;
-    else if (req.body.image !== undefined) updateData.image = req.body.image;
-
-    const updated = { ...existing, ...updateData };
-    list[index] = updated;
-    saveTestimonialsToDisk(list);
-
-    if (isDbOnline() && !isNaN(id)) {
-      try {
-        await prisma.testimonial.update({
-          where: { id },
-          data: updateData,
-        });
-      } catch {
-        // ignore DB offline
-      }
-    }
-
-    res.json({ success: true, data: formatTestimonial(updated) });
-  } catch (error: any) {
-    console.error('updateTestimonial error:', error);
-    res.status(400).json({ success: false, message: 'Failed to update testimonial' });
-    console.error('[Controller error]', error);
+    res.json({ success: true, data: updated });
+  } catch (err) {
+    fail(res, err, 'Failed to update testimonial');
   }
 };
 
 export const deleteTestimonial = async (req: Request, res: Response): Promise<void> => {
   try {
-    const rawId = req.params.id;
-    const id = parseInt(rawId);
-
-    const list = loadTestimonialsFromDisk();
-    const updated = list.filter((t) => t._id !== rawId && t.id !== id);
-    saveTestimonialsToDisk(updated);
-
-    if (isDbOnline() && !isNaN(id)) {
-      try {
-        await prisma.testimonial.delete({ where: { id } });
-      } catch {
-        // ignore DB offline
-      }
+    const ok = await testimonialStore.remove(req.params.id);
+    if (!ok) {
+      res.status(404).json({ success: false, message: 'Testimonial not found' });
+      return;
     }
-
     res.json({ success: true, message: 'Testimonial deleted' });
-  } catch (error: any) {
-    console.error('deleteTestimonial error:', error);
-    res.status(500).json({ success: false, message: 'Server error' });
-    console.error('[Controller error]', error);
+  } catch (err) {
+    fail(res, err);
   }
 };

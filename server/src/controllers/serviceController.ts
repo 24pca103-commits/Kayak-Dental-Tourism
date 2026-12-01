@@ -1,9 +1,8 @@
 import { Request, Response } from 'express';
-import path from 'path';
-import fs from 'fs';
-import prisma, { isDbOnline } from '../config/prisma';
+import { createStore, compact, toArray } from '../store';
+import { persistUpload } from '../services/uploads';
+import { cleanStr } from '../middleware/security';
 
-const SERVICES_DATA_FILE = path.join(__dirname, '../../data/services.json');
 
 const INITIAL_SERVICES = [
   {
@@ -134,280 +133,147 @@ const INITIAL_SERVICES = [
   }
 ];
 
-function loadServicesFromDisk(): any[] {
-  try {
-    if (fs.existsSync(SERVICES_DATA_FILE)) {
-      const raw = fs.readFileSync(SERVICES_DATA_FILE, 'utf-8');
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
-      }
-    }
-    fs.mkdirSync(path.dirname(SERVICES_DATA_FILE), { recursive: true });
-    fs.writeFileSync(SERVICES_DATA_FILE, JSON.stringify(INITIAL_SERVICES, null, 2), 'utf-8');
-    return INITIAL_SERVICES;
-  } catch (err) {
-    console.error('Error reading services.json:', err);
-    return INITIAL_SERVICES;
-  }
-}
-
-function saveServicesToDisk(list: any[]) {
-  try {
-    fs.mkdirSync(path.dirname(SERVICES_DATA_FILE), { recursive: true });
-    fs.writeFileSync(SERVICES_DATA_FILE, JSON.stringify(list, null, 2), 'utf-8');
-  } catch (err) {
-    console.error('Error writing services.json:', err);
-  }
-}
-
 const slugify = (name: string): string =>
-  name.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
+  name.toLowerCase().trim().replace(/&/g, 'and').replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '').replace(/-+/g, '-').replace(/^-|-$/g, '');
 
-const formatService = (s: any) => {
-  let benefits = s.benefits;
-  if (typeof benefits === 'string') {
-    try {
-      benefits = JSON.parse(benefits);
-    } catch {
-      benefits = benefits ? [benefits] : [];
-    }
+const formatService = (s: any) => ({
+  ...s,
+  _id: String(s.id),
+  benefits: toArray(s.benefits),
+  status: s.status === 'inactive' ? 'inactive' : 'active',
+});
+
+export const serviceStore = createStore({
+  model: 'service',
+  file: 'services.json',
+  seed: INITIAL_SERVICES,
+  orderBy: { createdAt: 'asc' },
+  sort: (a, b) => (Number(a.id) || 0) - (Number(b.id) || 0),
+  format: formatService,
+  toDb: (s) =>
+    compact({
+      name: s.name,
+      slug: s.slug,
+      image: s.image,
+      shortDescription: s.shortDescription,
+      description: s.description,
+      benefits: s.benefits !== undefined ? JSON.stringify(toArray(s.benefits)) : undefined,
+      treatmentProcess: s.treatmentProcess,
+      whoNeeds: s.whoNeeds,
+      duration: s.duration,
+      status: s.status,
+    }),
+});
+
+const readServiceBody = (body: any, partial: boolean) => {
+  const data: Record<string, any> = {};
+  const errors: string[] = [];
+  const has = (k: string) => body[k] !== undefined;
+
+  if (!partial || has('name')) {
+    data.name = cleanStr(body.name, 120);
+    if (data.name.length < 2) errors.push('Service name is required.');
   }
-  return {
-    ...s,
-    id: s.id,
-    _id: String(s.id),
-    benefits: Array.isArray(benefits) ? benefits : [],
-  };
+  if (has('slug') && String(body.slug).trim()) data.slug = slugify(String(body.slug));
+  else if (data.name) data.slug = slugify(data.name);
+  if (!partial || has('shortDescription')) data.shortDescription = cleanStr(body.shortDescription, 500);
+  if (!partial || has('description')) data.description = cleanStr(body.description, 5000);
+  if (!partial || has('duration')) data.duration = cleanStr(body.duration, 100);
+  if (!partial || has('benefits')) data.benefits = toArray(body.benefits).map((b) => cleanStr(b, 300)).filter(Boolean);
+  if (!partial || has('treatmentProcess')) data.treatmentProcess = cleanStr(body.treatmentProcess, 5000) || null;
+  if (!partial || has('whoNeeds')) data.whoNeeds = cleanStr(body.whoNeeds, 3000) || null;
+  if (!partial || has('status')) data.status = body.status === 'inactive' ? 'inactive' : 'active';
+  if (has('image') && typeof body.image === 'string') data.image = cleanStr(body.image, 2048);
+  if (data.slug !== undefined && !data.slug) errors.push('Service name must contain letters or numbers.');
+  return { data, errors };
+};
+
+const fail = (res: Response, err: unknown, msg = 'Server error') => {
+  console.error('[services]', err);
+  res.status(500).json({ success: false, message: msg });
+};
+
+const slugTaken = async (slug: string, exceptId?: string) => {
+  const found = await serviceStore.list({ slug });
+  return found.some((s: any) => String(s.id) !== String(exceptId));
 };
 
 export const getServices = async (_req: Request, res: Response): Promise<void> => {
-  if (!isDbOnline()) {
-    const list = loadServicesFromDisk().filter((s) => s.status === 'active');
-    res.json({ success: true, data: list.map(formatService) });
-    return;
-  }
-
   try {
-    const services = await prisma.service.findMany({
-      where: { status: 'active' },
-      orderBy: { createdAt: 'desc' },
-    });
-    res.json({ success: true, data: services.map(formatService) });
-  } catch (error: any) {
-    const list = loadServicesFromDisk().filter((s) => s.status === 'active');
-    res.json({ success: true, data: list.map(formatService) });
+    res.json({ success: true, data: await serviceStore.list({ status: 'active' }) });
+  } catch (err) {
+    fail(res, err);
   }
 };
 
 export const getAllServices = async (_req: Request, res: Response): Promise<void> => {
-  if (!isDbOnline()) {
-    const list = loadServicesFromDisk();
-    res.json({ success: true, data: list.map(formatService) });
-    return;
-  }
-
   try {
-    const services = await prisma.service.findMany({
-      orderBy: { createdAt: 'desc' },
-    });
-    res.json({ success: true, data: services.map(formatService) });
-  } catch (error: any) {
-    const list = loadServicesFromDisk();
-    res.json({ success: true, data: list.map(formatService) });
+    res.json({ success: true, data: await serviceStore.list() });
+  } catch (err) {
+    fail(res, err);
   }
 };
 
 export const getServiceBySlug = async (req: Request, res: Response): Promise<void> => {
-  const slug = req.params.slug;
-
-  if (!isDbOnline()) {
-    const list = loadServicesFromDisk();
-    const service = list.find((s) => s.slug === slug);
-    if (!service || service.status !== 'active') {
-      res.status(404).json({ success: false, message: 'Service not found' });
-      return;
-    }
-    res.json({ success: true, data: formatService(service) });
-    return;
-  }
-
   try {
-    const service = await prisma.service.findUnique({
-      where: { slug },
-    });
-    if (!service || service.status !== 'active') {
+    const [service] = await serviceStore.list({ slug: String(req.params.slug), status: 'active' });
+    if (!service) {
       res.status(404).json({ success: false, message: 'Service not found' });
       return;
     }
-    res.json({ success: true, data: formatService(service) });
-  } catch (error: any) {
-    const list = loadServicesFromDisk();
-    const service = list.find((s) => s.slug === slug);
-    if (service && service.status === 'active') {
-      res.json({ success: true, data: formatService(service) });
-      return;
-    }
-    res.status(404).json({ success: false, message: 'Service not found' });
+    res.json({ success: true, data: service });
+  } catch (err) {
+    fail(res, err);
   }
 };
 
 export const createService = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { name, shortDescription, description, duration, status, treatmentProcess, whoNeeds } = req.body;
-    const slug = req.body.slug || slugify(name || '');
-
-    let benefitsArr: string[] = [];
-    if (Array.isArray(req.body.benefits)) {
-      benefitsArr = req.body.benefits;
-    } else if (typeof req.body.benefits === 'string') {
-      try {
-        const p = JSON.parse(req.body.benefits);
-        benefitsArr = Array.isArray(p) ? p : [req.body.benefits];
-      } catch {
-        benefitsArr = [req.body.benefits];
-      }
+    const { data, errors } = readServiceBody(req.body || {}, false);
+    if (!errors.length && (await slugTaken(data.slug))) errors.push('A service with this name/slug already exists.');
+    if (errors.length) {
+      res.status(400).json({ success: false, message: errors[0], errors });
+      return;
     }
-
-    const newId = Date.now();
-    const newService = {
-      id: newId,
-      _id: String(newId),
-      name: String(name || '').trim(),
-      slug,
-      image: req.file ? `/uploads/${req.file.filename}` : req.body.image || '',
-      shortDescription: String(shortDescription || '').trim(),
-      description: String(description || '').trim(),
-      benefits: benefitsArr,
-      treatmentProcess: treatmentProcess ? String(treatmentProcess).trim() : null,
-      whoNeeds: whoNeeds ? String(whoNeeds).trim() : null,
-      duration: duration ? String(duration).trim() : '',
-      status: status === 'inactive' ? 'inactive' : 'active',
-      createdAt: new Date().toISOString(),
-    };
-
-    const list = loadServicesFromDisk();
-    saveServicesToDisk([newService, ...list]);
-
-    if (isDbOnline()) {
-      try {
-        const dbService = await prisma.service.create({
-          data: {
-            name: newService.name,
-            slug: newService.slug,
-            image: newService.image,
-            shortDescription: newService.shortDescription,
-            description: newService.description,
-            benefits: JSON.stringify(benefitsArr),
-            treatmentProcess: newService.treatmentProcess,
-            whoNeeds: newService.whoNeeds,
-            duration: newService.duration,
-            status: newService.status as any,
-          },
-        });
-        newService.id = dbService.id;
-        newService._id = String(dbService.id);
-      } catch {
-        // ignore DB offline
-      }
-    }
-
-    res.status(201).json({ success: true, data: formatService(newService) });
-  } catch (error: any) {
-    console.error('createService error:', error);
-    res.status(400).json({ success: false, message: 'Failed to create service' });
-    console.error('[Controller error]', error);
+    if (req.file) data.image = await persistUpload(req.file);
+    data.image = data.image || '';
+    res.status(201).json({ success: true, data: await serviceStore.create(data) });
+  } catch (err) {
+    fail(res, err, 'Failed to create service');
   }
 };
 
 export const updateService = async (req: Request, res: Response): Promise<void> => {
   try {
-    const rawId = req.params.id;
-    const id = parseInt(rawId);
-
-    const list = loadServicesFromDisk();
-    const index = list.findIndex((s) => s._id === rawId || s.id === id);
-
-    if (index === -1) {
+    const { data, errors } = readServiceBody(req.body || {}, true);
+    if (!errors.length && data.slug && (await slugTaken(data.slug, req.params.id))) {
+      errors.push('A service with this name/slug already exists.');
+    }
+    if (errors.length) {
+      res.status(400).json({ success: false, message: errors[0], errors });
+      return;
+    }
+    if (req.file) data.image = await persistUpload(req.file);
+    const updated = await serviceStore.update(req.params.id, data);
+    if (!updated) {
       res.status(404).json({ success: false, message: 'Service not found' });
       return;
     }
-
-    const existing = list[index];
-    const updateData: any = {};
-    if (req.body.name !== undefined) {
-      updateData.name = String(req.body.name).trim();
-      if (!req.body.slug) updateData.slug = slugify(req.body.name);
-    }
-    if (req.body.slug !== undefined) updateData.slug = slugify(req.body.slug);
-    if (req.body.shortDescription !== undefined) updateData.shortDescription = String(req.body.shortDescription).trim();
-    if (req.body.description !== undefined) updateData.description = String(req.body.description).trim();
-    if (req.body.duration !== undefined) updateData.duration = String(req.body.duration).trim();
-    if (req.body.status !== undefined) updateData.status = req.body.status === 'inactive' ? 'inactive' : 'active';
-    if (req.body.treatmentProcess !== undefined) updateData.treatmentProcess = req.body.treatmentProcess ? String(req.body.treatmentProcess).trim() : null;
-    if (req.body.whoNeeds !== undefined) updateData.whoNeeds = req.body.whoNeeds ? String(req.body.whoNeeds).trim() : null;
-    if (req.file) updateData.image = `/uploads/${req.file.filename}`;
-    else if (req.body.image !== undefined) updateData.image = req.body.image;
-
-    if (req.body.benefits !== undefined) {
-      if (Array.isArray(req.body.benefits)) {
-        updateData.benefits = req.body.benefits;
-      } else if (typeof req.body.benefits === 'string') {
-        try {
-          updateData.benefits = JSON.parse(req.body.benefits);
-        } catch {
-          updateData.benefits = [req.body.benefits];
-        }
-      }
-    }
-
-    const updated = { ...existing, ...updateData };
-    list[index] = updated;
-    saveServicesToDisk(list);
-
-    if (isDbOnline() && !isNaN(id)) {
-      try {
-        await prisma.service.update({
-          where: { id },
-          data: {
-            ...updateData,
-            benefits: updateData.benefits ? JSON.stringify(updateData.benefits) : undefined,
-          },
-        });
-      } catch {
-        // ignore DB offline
-      }
-    }
-
-    res.json({ success: true, data: formatService(updated) });
-  } catch (error: any) {
-    console.error('updateService error:', error);
-    res.status(400).json({ success: false, message: 'Failed to update service' });
-    console.error('[Controller error]', error);
+    res.json({ success: true, data: updated });
+  } catch (err) {
+    fail(res, err, 'Failed to update service');
   }
 };
 
 export const deleteService = async (req: Request, res: Response): Promise<void> => {
   try {
-    const rawId = req.params.id;
-    const id = parseInt(rawId);
-
-    const list = loadServicesFromDisk();
-    const updated = list.filter((s) => s._id !== rawId && s.id !== id);
-    saveServicesToDisk(updated);
-
-    if (isDbOnline() && !isNaN(id)) {
-      try {
-        await prisma.service.delete({ where: { id } });
-      } catch {
-        // ignore DB offline
-      }
+    const ok = await serviceStore.remove(req.params.id);
+    if (!ok) {
+      res.status(404).json({ success: false, message: 'Service not found' });
+      return;
     }
-
     res.json({ success: true, message: 'Service deleted' });
-  } catch (error: any) {
-    console.error('deleteService error:', error);
-    res.status(500).json({ success: false, message: 'Server error' });
-    console.error('[Controller error]', error);
+  } catch (err) {
+    fail(res, err);
   }
 };

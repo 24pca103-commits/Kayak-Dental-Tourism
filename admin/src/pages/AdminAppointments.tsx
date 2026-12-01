@@ -1,11 +1,51 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Search, Trash2, ChevronDown, RefreshCw, Eye, Image as ImageIcon, FileText, Download, ExternalLink, X, Phone, Mail, CheckCircle2, Clock, Check, AlertCircle, Calendar } from 'lucide-react';
+import { Search, Trash2, ChevronDown, RefreshCw, Eye, Image as ImageIcon, FileText, Download, ExternalLink, X, Phone, Mail, CheckCircle2, Clock, Check, AlertCircle, Calendar, Monitor, Stethoscope, Send, ClipboardList, Archive } from 'lucide-react';
 import toast from 'react-hot-toast';
 import AdminLayout from '../components/AdminLayout';
+import '../styles/BookingTabs.css';
 import { appointmentsAPI } from '../services/api';
 import { sendStatusEmailNotification } from '../services/emailService';
-import type { Appointment } from '../types';
-import { ALLOWED_STATUS_TRANSITIONS, STATUS_LABELS } from '../types';
+import type { Appointment, BookingType } from '../types';
+import {
+  ALLOWED_STATUS_TRANSITIONS,
+  STATUS_LABELS,
+  STATUS_ACTION_LABELS,
+  STATUS_FLOWS,
+  STATUS_PIPELINE,
+  STATUS_STYLE,
+  bookingTypeOf,
+} from '../types';
+
+/** Clinic time slots offered when rescheduling or booking a visit. */
+const CLINIC_TIME_SLOTS = [
+  '9:00 AM', '9:30 AM', '10:00 AM', '10:30 AM', '11:00 AM', '11:30 AM',
+  '12:00 PM', '12:30 PM', '2:00 PM', '2:30 PM', '3:00 PM', '3:30 PM',
+  '4:00 PM', '4:30 PM', '5:00 PM', '5:30 PM', '6:00 PM', '6:30 PM',
+];
+
+type TabKey = 'all' | BookingType;
+
+/** Small pill showing whether a booking is a clinic visit or an online consultation. */
+const TypeBadge: React.FC<{ type: BookingType }> = ({ type }) => (
+  <span
+    style={{
+      display: 'inline-flex',
+      alignItems: 'center',
+      gap: 4,
+      padding: '1px 7px',
+      borderRadius: 999,
+      fontSize: '0.68rem',
+      fontWeight: 700,
+      whiteSpace: 'nowrap',
+      background: type === 'consultation' ? '#ecfeff' : '#f5f3ff',
+      color: type === 'consultation' ? '#0e7490' : '#6d28d9',
+      border: `1px solid ${type === 'consultation' ? '#a5f3fc' : '#ddd6fe'}`,
+    }}
+  >
+    {type === 'consultation' ? <Monitor size={11} /> : <Stethoscope size={11} />}
+    {type === 'consultation' ? 'Online' : 'Clinic'}
+  </span>
+);
 
 interface AttachmentItem {
   name: string;
@@ -78,19 +118,18 @@ const isImageFile = (att: AttachmentItem) => {
   return /\.(jpg|jpeg|png|webp|gif|svg)$/i.test(att.url || att.name);
 };
 
-const STATUS_OPTS = ['pending', 'confirmed', 'rescheduled', 'completed', 'cancelled'];
-const STATUS_STYLE: Record<string, string> = {
-  pending: 'status-pending',
-  confirmed: 'status-confirmed',
-  completed: 'status-completed',
-  cancelled: 'status-cancelled',
-  rescheduled: 'status-rescheduled',
-};
-
 const AdminAppointments: React.FC = () => {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
+  const [activeTab, setActiveTab] = useState<TabKey>('all');
+
+  // "Book Visit" reuses the reschedule dialog (same date + time picker).
+  const [scheduleMode, setScheduleMode] = useState<'reschedule' | 'bookVisit'>('reschedule');
+
+  // Note dialog for "Send Plan" (treatment plan text) and "Close" (reason)
+  const [noteModal, setNoteModal] = useState<{ appt: Appointment; status: 'plan_sent' | 'closed' } | null>(null);
+  const [noteText, setNoteText] = useState('');
   const [loading, setLoading] = useState(true);
   const [lastUpdated, setLastUpdated] = useState<string>('');
   const [selectedAppt, setSelectedAppt] = useState<Appointment | null>(null);
@@ -111,8 +150,8 @@ const AdminAppointments: React.FC = () => {
 
   const fetchData = (showLoading = false) => {
     if (showLoading) setLoading(true);
-    const params: Record<string, string | number> = { limit: 100 };
-    if (filterStatus) params.status = filterStatus;
+    const params: Record<string, string | number> = { limit: 500 };
+    // Status and type filters are applied in the page so tab counts stay accurate.
 
     const getLocal = (): Appointment[] => {
       try {
@@ -144,12 +183,12 @@ const AdminAppointments: React.FC = () => {
         }
         knownIdsRef.current = new Set(merged.map((a) => a._id));
 
-        setAppointments(filterStatus ? merged.filter((a) => a.status === filterStatus) : merged);
+        setAppointments(merged);
         setLastUpdated(new Date().toLocaleTimeString());
       })
       .catch(() => {
         const localData = getLocal().filter((a) => a.serviceName !== 'General Inquiry');
-        setAppointments(filterStatus ? localData.filter((a) => a.status === filterStatus) : localData);
+        setAppointments(localData);
       })
       .finally(() => {
         if (showLoading) setLoading(false);
@@ -158,43 +197,9 @@ const AdminAppointments: React.FC = () => {
 
   useEffect(() => {
     fetchData(true);
-
-    // Real-time live polling every 2.5 seconds
-    const interval = setInterval(() => {
-      fetchData(false);
-    }, 2500);
-
-    // Instant cross-tab broadcast channel sync
-    let bc: BroadcastChannel | null = null;
-    try {
-      bc = new BroadcastChannel('kayal_live_sync');
-      bc.onmessage = (event) => {
-        if (event.data?.type === 'NEW_APPOINTMENT' || event.data?.type === 'STATUS_UPDATED') {
-          fetchData(false);
-        }
-      };
-    } catch {}
-
-    // Instant refresh when admin tab gains focus or becomes visible
-    const handleVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        fetchData(false);
-      }
-    };
-    const handleFocus = () => {
-      fetchData(false);
-    };
-
-    document.addEventListener('visibilitychange', handleVisibility);
-    window.addEventListener('focus', handleFocus);
-
-    return () => {
-      clearInterval(interval);
-      if (bc) bc.close();
-      document.removeEventListener('visibilitychange', handleVisibility);
-      window.removeEventListener('focus', handleFocus);
-    };
-  }, [filterStatus]);
+    // Load once; afterwards data reloads only via the Refresh button (no auto-refresh).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleStatusChange = async (
     id: string,
@@ -265,12 +270,6 @@ const AdminAppointments: React.FC = () => {
         return updated;
       });
 
-      try {
-        const bc = new BroadcastChannel('kayal_live_sync');
-        bc.postMessage({ type: 'STATUS_UPDATED', id, status: newStatus, timestamp: Date.now() });
-        bc.close();
-      } catch {}
-
       if (selectedAppt && selectedAppt._id === id) {
         setSelectedAppt((prev) =>
           prev
@@ -299,7 +298,80 @@ const AdminAppointments: React.FC = () => {
     }
   };
 
+  /** Single entry point for every status change: opens the right dialog when extra input is needed. */
+  const requestStatusChange = (appt: Appointment, next: string) => {
+    if (next === 'rescheduled') return openRescheduleModal(appt);
+    if (next === 'cancelled') return openCancelModal(appt);
+    if (next === 'booked_visit') return openBookVisitModal(appt);
+    if (next === 'plan_sent' || next === 'closed') {
+      setNoteModal({ appt, status: next });
+      setNoteText(next === 'plan_sent' ? appt.adminNote || '' : 'Patient did not respond to the treatment plan');
+      return;
+    }
+    handleStatusChange(appt._id, next);
+  };
+
+  const submitNote = async () => {
+    if (!noteModal) return;
+    if (noteModal.status === 'plan_sent' && noteText.trim().length < 10) {
+      toast.error('Please write the treatment plan and estimated cost (it is emailed to the patient).');
+      return;
+    }
+    await handleStatusChange(noteModal.appt._id, noteModal.status, { adminNote: noteText.trim() });
+    setNoteModal(null);
+  };
+
+  const openBookVisitModal = (appt: Appointment) => {
+    setScheduleMode('bookVisit');
+    setRescheduleModalAppt(appt);
+    setRescheduleDate('');
+    setRescheduleTime('10:00 AM');
+    setRescheduleNote('');
+  };
+
+  /** Consultation → confirmed clinic appointment (server creates the linked booking). */
+  const submitBookVisit = async () => {
+    const appt = rescheduleModalAppt;
+    if (!appt) return;
+    if (!rescheduleDate) {
+      toast.error('Please select the visit date');
+      return;
+    }
+    setUpdatingStatusId(appt._id);
+    const toastId = toast.loading('Booking clinic visit…');
+    try {
+      await appointmentsAPI.bookVisit(appt._id, {
+        appointmentDate: rescheduleDate,
+        appointmentTime: rescheduleTime,
+        serviceName: appt.serviceName && appt.serviceName !== 'Free Online Consultation' ? appt.serviceName : undefined,
+        adminNote: rescheduleNote || undefined,
+      });
+      if (appt.email) {
+        await sendStatusEmailNotification({
+          name: appt.patientName,
+          email: appt.email,
+          phone: appt.phone,
+          serviceName: appt.serviceName,
+          appointmentDate: rescheduleDate,
+          appointmentTime: rescheduleTime,
+          status: 'confirmed',
+          previousStatus: appt.status,
+          adminNote: rescheduleNote || undefined,
+        });
+      }
+      toast.success(`Clinic visit booked for ${appt.patientName} — added to Clinic Appointments as Confirmed`, { id: toastId, duration: 4500 });
+      setRescheduleModalAppt(null);
+      setSelectedAppt(null);
+      fetchData(true);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Could not book the visit', { id: toastId, duration: 4500 });
+    } finally {
+      setUpdatingStatusId(null);
+    }
+  };
+
   const openRescheduleModal = (appt: Appointment) => {
+    setScheduleMode('reschedule');
     setRescheduleModalAppt(appt);
     try {
       const d = new Date(appt.appointmentDate);
@@ -307,12 +379,13 @@ const AdminAppointments: React.FC = () => {
     } catch {
       setRescheduleDate('');
     }
-    setRescheduleTime(appt.appointmentTime || '10:00 AM');
+    setRescheduleTime(CLINIC_TIME_SLOTS.includes(appt.appointmentTime) ? appt.appointmentTime : '10:00 AM');
     setRescheduleNote(appt.adminNote || 'Doctor unavailable on requested date, shifted to next available slot.');
   };
 
   const submitReschedule = async () => {
     if (!rescheduleModalAppt) return;
+    if (scheduleMode === 'bookVisit') return submitBookVisit();
     if (!rescheduleDate) {
       toast.error('Please select a new appointment date');
       return;
@@ -356,13 +429,39 @@ const AdminAppointments: React.FC = () => {
     });
   };
 
+  const q = search.toLowerCase();
+  const matchesSearch = (a: Appointment) =>
+    a.patientName?.toLowerCase().includes(q) ||
+    a.phone?.includes(search) ||
+    a.serviceName?.toLowerCase().includes(q) ||
+    a.email?.toLowerCase().includes(q);
+
   const filtered = appointments.filter(
     (a) =>
-      a.patientName?.toLowerCase().includes(search.toLowerCase()) ||
-      a.phone?.includes(search) ||
-      a.serviceName?.toLowerCase().includes(search.toLowerCase()) ||
-      a.email?.toLowerCase().includes(search.toLowerCase())
+      (activeTab === 'all' || bookingTypeOf(a) === activeTab) &&
+      (!filterStatus || a.status === filterStatus) &&
+      matchesSearch(a)
   );
+
+  // Tab counts + "needs attention" counts (new requests / pending bookings)
+  const countOf = (t: BookingType) => appointments.filter((a) => bookingTypeOf(a) === t).length;
+  const attentionOf = (t: BookingType) =>
+    appointments.filter((a) => bookingTypeOf(a) === t && a.status === (t === 'consultation' ? 'new' : 'pending')).length;
+
+  // Status filter options follow the active tab's flow
+  const statusOptions: { type: BookingType; statuses: string[] }[] =
+    activeTab === 'all'
+      ? [
+          { type: 'appointment', statuses: Object.keys(STATUS_FLOWS.appointment) },
+          { type: 'consultation', statuses: Object.keys(STATUS_FLOWS.consultation) },
+        ]
+      : [{ type: activeTab, statuses: Object.keys(STATUS_FLOWS[activeTab]) }];
+
+  const switchTab = (tab: TabKey) => {
+    setActiveTab(tab);
+    // A status from the other flow would hide everything — reset it.
+    if (tab !== 'all' && filterStatus && !(filterStatus in STATUS_FLOWS[tab])) setFilterStatus('');
+  };
 
   return (
     <AdminLayout>
@@ -371,26 +470,14 @@ const AdminAppointments: React.FC = () => {
           <div>
             <h1 style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--gray-800)' }}>Bookings &amp; Appointments</h1>
             <p style={{ color: 'var(--gray-500)', fontSize: '0.875rem', marginTop: '0.25rem' }}>
-              Live real-time patient appointments synced directly with MySQL database
+              Clinic appointments and online consultation requests, each with its own status flow
             </p>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-            <span style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.4rem',
-              padding: '0.35rem 0.75rem',
-              borderRadius: '50px',
-              fontSize: '0.78rem',
-              fontWeight: 600,
-              background: '#dcfce7',
-              color: '#15803d',
-              border: '1px solid #86efac'
-            }}>
-              <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#22c55e', animation: 'pulse 1.5s infinite' }} />
-              Live MySQL Sync {lastUpdated && `(${lastUpdated})`}
-            </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+            {lastUpdated && (
+              <span style={{ fontSize: '0.78rem', color: 'var(--gray-500)' }}>Last updated {lastUpdated}</span>
+            )}
 
             <button
               onClick={() => fetchData(true)}
@@ -412,6 +499,33 @@ const AdminAppointments: React.FC = () => {
               Refresh
             </button>
           </div>
+        </div>
+
+        {/* Type tabs */}
+        <div className="booking-tabs" role="tablist" aria-label="Booking type">
+          {([
+            { key: 'all', label: 'All Bookings', count: appointments.length, attention: attentionOf('appointment') + attentionOf('consultation') },
+            { key: 'appointment', label: 'Clinic Appointments', count: countOf('appointment'), attention: attentionOf('appointment'), icon: <Stethoscope size={15} /> },
+            { key: 'consultation', label: 'Online Consultations', count: countOf('consultation'), attention: attentionOf('consultation'), icon: <Monitor size={15} /> },
+          ] as { key: TabKey; label: string; count: number; attention: number; icon?: React.ReactNode }[]).map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.key}
+              className={`booking-tab ${activeTab === tab.key ? 'is-active' : ''}`}
+              onClick={() => switchTab(tab.key)}
+            >
+              {tab.icon}
+              <span>{tab.label}</span>
+              <span className="booking-tab__count">{tab.count}</span>
+              {tab.attention > 0 && (
+                <span className="booking-tab__new" title={tab.key === 'consultation' ? 'New requests' : tab.key === 'appointment' ? 'Pending review' : 'Need attention'}>
+                  {tab.attention} new
+                </span>
+              )}
+            </button>
+          ))}
         </div>
 
         {/* Filters */}
@@ -452,11 +566,15 @@ const AdminAppointments: React.FC = () => {
             }}
           >
             <option value="">All Statuses</option>
-            {STATUS_OPTS.map((s) => (
-              <option key={s} value={s}>
-                {s.charAt(0).toUpperCase() + s.slice(1)}
-              </option>
-            ))}
+            {statusOptions.map((group) =>
+              statusOptions.length > 1 ? (
+                <optgroup key={group.type} label={group.type === 'consultation' ? 'Online Consultations' : 'Clinic Appointments'}>
+                  {group.statuses.map((s) => <option key={s} value={s}>{STATUS_LABELS[s] || s}</option>)}
+                </optgroup>
+              ) : (
+                group.statuses.map((s) => <option key={s} value={s}>{STATUS_LABELS[s] || s}</option>)
+              )
+            )}
           </select>
         </div>
 
@@ -511,7 +629,7 @@ const AdminAppointments: React.FC = () => {
                     return (
                       <tr key={appt._id} style={{ borderBottom: '1px solid var(--gray-100)' }}>
                         <td style={{ padding: '0.875rem 1rem' }}>
-                          <div style={{ fontWeight: 600, color: 'var(--gray-800)' }}>{appt.patientName}</div>
+                          <div style={{ fontWeight: 600, color: 'var(--gray-800)', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>{appt.patientName} <TypeBadge type={bookingTypeOf(appt)} /></div>
                           <div style={{ fontSize: '0.75rem', color: 'var(--gray-500)' }}>
                             {new Date(appt.createdAt).toLocaleDateString()}
                           </div>
@@ -584,25 +702,16 @@ const AdminAppointments: React.FC = () => {
                           {appt.doctorName || 'Any Specialist'}
                         </td>
                         <td style={{ padding: '0.875rem 1rem', color: 'var(--gray-600)', whiteSpace: 'nowrap' }}>
-                          {new Date(appt.appointmentDate).toLocaleDateString()}
+                          {bookingTypeOf(appt) === 'consultation' ? 'Received' : new Date(appt.appointmentDate).toLocaleDateString()}
                           <br />
-                          <span style={{ fontSize: '0.75rem', color: 'var(--gray-400)' }}>{appt.appointmentTime}</span>
+                          <span style={{ fontSize: '0.75rem', color: 'var(--gray-400)' }}>{bookingTypeOf(appt) === 'consultation' ? new Date(appt.createdAt).toLocaleDateString() : appt.appointmentTime}</span>
                         </td>
                         <td style={{ padding: '0.875rem 1rem' }}>
                           <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
                             <select
                               value={appt.status}
                               disabled={updatingStatusId === appt._id}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                if (val === 'rescheduled') {
-                                  openRescheduleModal(appt);
-                                } else if (val === 'cancelled') {
-                                  openCancelModal(appt);
-                                } else {
-                                  handleStatusChange(appt._id, val);
-                                }
-                              }}
+                              onChange={(e) => requestStatusChange(appt, e.target.value)}
                               className={`badge ${STATUS_STYLE[appt.status]}`}
                               style={{
                                 border: 'none',
@@ -619,7 +728,7 @@ const AdminAppointments: React.FC = () => {
                               </option>
                               {(ALLOWED_STATUS_TRANSITIONS[appt.status] || []).map((s) => (
                                 <option key={s} value={s}>
-                                  &rarr; {s === 'rescheduled' ? 'Reschedule' : s === 'confirmed' ? 'Confirm' : s === 'completed' ? 'Complete Care' : s === 'cancelled' ? 'Cancel' : 'Re-open'}
+                                  &rarr; {STATUS_ACTION_LABELS[s] || s}
                                 </option>
                               ))}
                             </select>
@@ -684,7 +793,7 @@ const AdminAppointments: React.FC = () => {
                       {/* Header: Name, Created Date & Status Dropdown */}
                       <div className="admin-mobile-card__header">
                         <div>
-                          <div className="admin-mobile-card__patient-name">{appt.patientName}</div>
+                          <div className="admin-mobile-card__patient-name" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>{appt.patientName} <TypeBadge type={bookingTypeOf(appt)} /></div>
                           <div className="admin-mobile-card__date-small">
                             Booked on {new Date(appt.createdAt).toLocaleDateString()}
                           </div>
@@ -694,16 +803,7 @@ const AdminAppointments: React.FC = () => {
                           <select
                             value={appt.status}
                             disabled={updatingStatusId === appt._id}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              if (val === 'rescheduled') {
-                                openRescheduleModal(appt);
-                              } else if (val === 'cancelled') {
-                                openCancelModal(appt);
-                              } else {
-                                handleStatusChange(appt._id, val);
-                              }
-                            }}
+                            onChange={(e) => requestStatusChange(appt, e.target.value)}
                             className={`badge ${STATUS_STYLE[appt.status]}`}
                             style={{
                               border: 'none',
@@ -719,7 +819,7 @@ const AdminAppointments: React.FC = () => {
                             </option>
                             {(ALLOWED_STATUS_TRANSITIONS[appt.status] || []).map((s) => (
                               <option key={s} value={s}>
-                                &rarr; {s === 'rescheduled' ? 'Reschedule' : s === 'confirmed' ? 'Confirm' : s === 'completed' ? 'Complete Care' : s === 'cancelled' ? 'Cancel' : 'Re-open'}
+                                &rarr; {STATUS_ACTION_LABELS[s] || s}
                               </option>
                             ))}
                           </select>
@@ -889,8 +989,11 @@ const AdminAppointments: React.FC = () => {
             {/* Header */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '1px solid #e2e8f0', paddingBottom: '1rem', marginBottom: '1.5rem' }}>
               <div>
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '0.2rem 0.6rem', borderRadius: '50px', background: '#e0e7ff', color: '#4338ca', fontSize: '0.75rem', fontWeight: 700, marginBottom: '0.4rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: '0.4rem' }}>
+                  <TypeBadge type={bookingTypeOf(selectedAppt)} />
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '0.2rem 0.6rem', borderRadius: '50px', background: '#e0e7ff', color: '#4338ca', fontSize: '0.75rem', fontWeight: 700, marginBottom: '0.4rem' }}>
                   {selectedAppt.serviceName || 'Consultation'}
+                </div>
                 </div>
                 <h2 style={{ fontSize: '1.4rem', fontWeight: 800, color: '#0f172a', margin: 0 }}>
                   {selectedAppt.patientName}
@@ -920,7 +1023,7 @@ const AdminAppointments: React.FC = () => {
             </div>
 
             {/* Contact info grid */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem', background: '#f8fafc', padding: '1rem', borderRadius: '12px', marginBottom: '1.5rem', border: '1px solid #e2e8f0' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(180px, 100%), 1fr))', gap: '1rem', background: '#f8fafc', padding: '1rem', borderRadius: '12px', marginBottom: '1.5rem', border: '1px solid #e2e8f0' }}>
               <div>
                 <span style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 600, display: 'block' }}>Phone / WhatsApp</span>
                 <a
@@ -953,7 +1056,7 @@ const AdminAppointments: React.FC = () => {
             <div style={{ background: '#f8fafc', border: '1.5px solid #e2e8f0', borderRadius: '14px', padding: '1.25rem', marginBottom: '1.5rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.5rem' }}>
                 <h3 style={{ fontSize: '0.95rem', fontWeight: 800, color: '#1e293b', margin: 0 }}>
-                  Appointment Status
+                  {bookingTypeOf(selectedAppt) === 'consultation' ? 'Consultation Status' : 'Appointment Status'}
                 </h3>
                 <span style={{ fontSize: '0.75rem', color: '#64748b' }}>
                   Status change automatically sends notification email to {selectedAppt.email}
@@ -962,13 +1065,18 @@ const AdminAppointments: React.FC = () => {
 
               {/* Visual Stepper without scrollbar */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '1.25rem', flexWrap: 'wrap' }}>
-                {[
-                  { key: 'pending', label: '1. Pending Review', icon: Clock },
-                  { key: 'rescheduled', label: '2. Rescheduled', icon: Calendar },
-                  { key: 'confirmed', label: '3. Confirmed', icon: CheckCircle2 },
-                  { key: 'completed', label: '4. Completed Care', icon: Check },
-                ].map((step, idx) => {
-                  const statusOrder = ['pending', 'rescheduled', 'confirmed', 'completed'];
+                {(() => {
+                  const STEP_ICONS: Record<string, typeof Clock> = {
+                    pending: Clock, rescheduled: Calendar, confirmed: CheckCircle2, completed: Check,
+                    new: Clock, under_review: ClipboardList, plan_sent: Send, booked_visit: CheckCircle2,
+                  };
+                  return STATUS_PIPELINE[bookingTypeOf(selectedAppt)].map((key, i) => ({
+                    key,
+                    label: `${i + 1}. ${STATUS_LABELS[key] || key}`,
+                    icon: STEP_ICONS[key] || Clock,
+                  }));
+                })().map((step, idx, steps) => {
+                  const statusOrder = steps.map((s) => s.key);
                   const currentIdx = statusOrder.indexOf(selectedAppt.status);
                   const isCurrent = selectedAppt.status === step.key;
                   const isPast = currentIdx !== -1 && idx < currentIdx;
@@ -993,17 +1101,17 @@ const AdminAppointments: React.FC = () => {
                         <StepIcon size={14} />
                         <span>{step.label}</span>
                       </div>
-                      {idx < 3 && (
+                      {idx < steps.length - 1 && (
                         <div style={{ height: '2px', width: '16px', background: isPast ? '#22c55e' : '#cbd5e1', flexShrink: 0 }} />
                       )}
                     </React.Fragment>
                   );
                 })}
 
-                {selectedAppt.status === 'cancelled' && (
+                {(selectedAppt.status === 'cancelled' || selectedAppt.status === 'closed') && (
                   <div style={{ padding: '0.45rem 0.85rem', borderRadius: '8px', fontSize: '0.8rem', fontWeight: 800, background: '#fee2e2', color: '#dc2626', border: '1px solid #fca5a5', display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <AlertCircle size={14} />
-                    <span>Cancelled Booking</span>
+                    <span>{selectedAppt.status === 'closed' ? 'Consultation Closed' : 'Cancelled Booking'}</span>
                   </div>
                 )}
               </div>
@@ -1150,8 +1258,46 @@ const AdminAppointments: React.FC = () => {
                     );
                   }
 
-                  return null;
+                  // Online consultation steps
+                  const CONSULT_ACTIONS: Record<string, { bg: string; icon: React.ReactNode; title: string }> = {
+                    under_review: { bg: 'linear-gradient(135deg, #d97706 0%, #b45309 100%)', icon: <ClipboardList size={15} />, title: 'Start reviewing the photos & details (patient is emailed)' },
+                    plan_sent: { bg: 'linear-gradient(135deg, #059669 0%, #047857 100%)', icon: <Send size={15} />, title: 'Write and email the treatment plan & cost estimate' },
+                    booked_visit: { bg: 'linear-gradient(135deg, #451271 0%, #350d58 100%)', icon: <Calendar size={15} />, title: 'Book the clinic visit — creates a confirmed Clinic Appointment' },
+                    closed: { bg: 'linear-gradient(135deg, #64748b 0%, #475569 100%)', icon: <Archive size={15} />, title: 'Close this consultation (no reply / not interested)' },
+                    new: { bg: 'linear-gradient(135deg, #4b5563 0%, #374151 100%)', icon: <RefreshCw size={14} />, title: 'Re-open this consultation' },
+                  };
+                  const action = CONSULT_ACTIONS[nextStep];
+                  if (!action) return null;
+                  return (
+                    <button
+                      key={nextStep}
+                      disabled={updatingStatusId === selectedAppt._id}
+                      onClick={() => requestStatusChange(selectedAppt, nextStep)}
+                      title={action.title}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '0.6rem 1.15rem',
+                        borderRadius: '8px',
+                        fontSize: '0.85rem',
+                        fontWeight: 700,
+                        cursor: updatingStatusId === selectedAppt._id ? 'wait' : 'pointer',
+                        border: 'none',
+                        background: action.bg,
+                        color: '#ffffff',
+                      }}
+                    >
+                      {action.icon}
+                      <span>{STATUS_ACTION_LABELS[nextStep]}</span>
+                    </button>
+                  );
                 })}
+                {selectedAppt.status === 'booked_visit' && selectedAppt.linkedAppointmentId && (
+                  <span style={{ fontSize: '0.8rem', color: '#047857', fontWeight: 600 }}>
+                    ✔ Clinic visit booked — see Clinic Appointments (booking #{selectedAppt.linkedAppointmentId})
+                  </span>
+                )}
               </div>
             </div>
 
@@ -1177,7 +1323,7 @@ const AdminAppointments: React.FC = () => {
                   Patient did not upload any photos or documents with this request.
                 </div>
               ) : (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: '1rem' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(180px, 100%), 1fr))', gap: '1rem' }}>
                   {parseAttachments(selectedAppt.attachments).map((att, idx) => {
                     const isImg = isImageFile(att);
                     return (
@@ -1349,12 +1495,12 @@ const AdminAppointments: React.FC = () => {
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
-            <div style={{ background: 'linear-gradient(135deg, #d97706 0%, #b45309 100%)', padding: '1.2rem 1.5rem', color: '#ffffff', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ background: 'linear-gradient(135deg, #d97706 0%, #b45309 100%)', padding: '1.2rem 1.5rem', color: '#ffffff', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <Calendar size={20} />
                 <div>
-                  <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>Reschedule Appointment</h3>
-                  <span style={{ fontSize: '0.78rem', opacity: 0.9 }}>Pick new date &amp; time slot for doctor availability</span>
+                  <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>{scheduleMode === 'bookVisit' ? 'Book Clinic Visit' : 'Reschedule Appointment'}</h3>
+                  <span style={{ fontSize: '0.78rem', opacity: 0.9 }}>{scheduleMode === 'bookVisit' ? 'Creates a confirmed clinic appointment from this consultation' : 'Pick new date & time slot for doctor availability'}</span>
                 </div>
               </div>
               <button
@@ -1369,13 +1515,15 @@ const AdminAppointments: React.FC = () => {
             <div style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1.15rem' }}>
               <div style={{ background: '#fef3c7', border: '1px solid #fde68a', borderRadius: '10px', padding: '0.75rem 1rem', fontSize: '0.85rem', color: '#92400e' }}>
                 <div><strong>Patient:</strong> {rescheduleModalAppt.patientName} &bull; {rescheduleModalAppt.phone}</div>
-                <div style={{ marginTop: '2px', fontSize: '0.8rem' }}><strong>Currently Booked:</strong> {new Date(rescheduleModalAppt.appointmentDate).toLocaleDateString()} ({rescheduleModalAppt.appointmentTime})</div>
+                {scheduleMode === 'reschedule' && (
+                  <div style={{ marginTop: '2px', fontSize: '0.8rem' }}><strong>Currently Booked:</strong> {new Date(rescheduleModalAppt.appointmentDate).toLocaleDateString()} ({rescheduleModalAppt.appointmentTime})</div>
+                )}
               </div>
 
               {/* Date */}
               <div>
                 <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: '#334155', marginBottom: '5px' }}>
-                  Select New Date <span style={{ color: '#ef4444' }}>*</span>
+                  {scheduleMode === 'bookVisit' ? 'Visit Date' : 'Select New Date'} <span style={{ color: '#ef4444' }}>*</span>
                 </label>
                 <input
                   type="date"
@@ -1389,30 +1537,27 @@ const AdminAppointments: React.FC = () => {
               {/* Time */}
               <div>
                 <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: '#334155', marginBottom: '5px' }}>
-                  Select New Time Slot <span style={{ color: '#ef4444' }}>*</span>
+                  {scheduleMode === 'bookVisit' ? 'Visit Time' : 'Select New Time Slot'} <span style={{ color: '#ef4444' }}>*</span>
                 </label>
                 <select
                   value={rescheduleTime}
                   onChange={(e) => setRescheduleTime(e.target.value)}
                   style={{ width: '100%', padding: '0.6rem 0.8rem', borderRadius: '8px', border: '1.5px solid #cbd5e1', fontSize: '0.9rem', outline: 'none', background: '#fff' }}
                 >
-                  <option value="09:00 AM">09:00 AM (Morning Slot)</option>
-                  <option value="10:00 AM">10:00 AM (Morning Slot)</option>
-                  <option value="11:30 AM">11:30 AM (Late Morning)</option>
-                  <option value="02:00 PM">02:00 PM (Afternoon Slot)</option>
-                  <option value="03:30 PM">03:30 PM (Afternoon Slot)</option>
-                  <option value="05:00 PM">05:00 PM (Evening Slot)</option>
-                  <option value="06:30 PM">06:30 PM (Evening Slot)</option>
+                  {CLINIC_TIME_SLOTS.map((t) => <option key={t} value={t}>{t}</option>)}
                 </select>
               </div>
 
               {/* Note / Reason */}
               <div>
                 <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: '#334155', marginBottom: '5px' }}>
-                  Reason (Included in patient email)
+                  {scheduleMode === 'bookVisit' ? 'Note for the patient (optional, included in email)' : 'Reason (Included in patient email)'}
                 </label>
                 <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '6px' }}>
-                  {['Doctor unavailable on requested date', 'Clinic schedule full', 'Patient requested date change'].map((quick) => (
+                  {(scheduleMode === 'bookVisit'
+                    ? ['Please bring your passport & previous X-rays', 'Our team will contact you about airport pickup']
+                    : ['Doctor unavailable on requested date', 'Clinic schedule full', 'Patient requested date change']
+                  ).map((quick) => (
                     <button
                       key={quick}
                       type="button"
@@ -1448,7 +1593,105 @@ const AdminAppointments: React.FC = () => {
                   style={{ padding: '0.55rem 1.35rem', borderRadius: '8px', border: 'none', background: 'linear-gradient(135deg, #d97706 0%, #b45309 100%)', color: '#ffffff', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem' }}
                 >
                   <Calendar size={14} />
-                  <span>Confirm Reschedule</span>
+                  <span>{scheduleMode === 'bookVisit' ? 'Book & Confirm Visit' : 'Confirm Reschedule'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Consultation note dialog: "Send Plan" (treatment plan) or "Close" (reason) */}
+      {noteModal && (
+        <div
+          style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.65)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 2100, padding: '1rem' }}
+          onClick={() => setNoteModal(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={noteModal.status === 'plan_sent' ? 'Send treatment plan' : 'Close consultation'}
+            style={{ background: '#ffffff', borderRadius: '16px', width: '100%', maxWidth: '540px', boxShadow: '0 20px 40px rgba(0,0,0,0.2)', overflow: 'hidden', border: '1px solid #e2e8f0' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              style={{
+                background: noteModal.status === 'plan_sent' ? 'linear-gradient(135deg, #059669 0%, #047857 100%)' : 'linear-gradient(135deg, #64748b 0%, #475569 100%)',
+                padding: '1.2rem 1.5rem',
+                color: '#ffffff',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '0.75rem',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                {noteModal.status === 'plan_sent' ? <Send size={20} /> : <Archive size={20} />}
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
+                    {noteModal.status === 'plan_sent' ? 'Send Treatment Plan' : 'Close Consultation'}
+                  </h3>
+                  <span style={{ fontSize: '0.78rem', opacity: 0.9 }}>
+                    {noteModal.status === 'plan_sent' ? 'This text is emailed to the patient' : 'The patient is emailed that the request is closed'}
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setNoteModal(null)}
+                aria-label="Close dialog"
+                style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: '50%', width: 30, height: 30, color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '0.75rem 1rem', fontSize: '0.85rem', color: '#334155' }}>
+                <strong>Patient:</strong> {noteModal.appt.patientName} &bull; {noteModal.appt.email}
+              </div>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '0.82rem', fontWeight: 700, color: '#334155' }}>
+                {noteModal.status === 'plan_sent' ? (
+                  <>Treatment plan &amp; estimated cost <span style={{ fontWeight: 500, color: '#64748b' }}>Recommended treatment, number of visits, stay duration and cost estimate.</span></>
+                ) : (
+                  'Reason'
+                )}
+                <textarea
+                  value={noteText}
+                  onChange={(e) => setNoteText(e.target.value)}
+                  rows={noteModal.status === 'plan_sent' ? 7 : 3}
+                  maxLength={2000}
+                  placeholder={noteModal.status === 'plan_sent' ? 'e.g. 2 dental implants (lower molars) + crowns. 2 visits, 6 days apart. Estimated cost: ₹85,000 – ₹95,000.' : ''}
+                  style={{ width: '100%', padding: '0.65rem 0.8rem', borderRadius: '8px', border: '1.5px solid #cbd5e1', fontSize: '0.9rem', fontWeight: 400, outline: 'none', resize: 'vertical', fontFamily: 'inherit', lineHeight: 1.5 }}
+                />
+              </label>
+              <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+                <button
+                  type="button"
+                  onClick={() => setNoteModal(null)}
+                  style={{ padding: '0.55rem 1.15rem', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#f8fafc', color: '#475569', fontWeight: 600, cursor: 'pointer', fontSize: '0.85rem' }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={updatingStatusId === noteModal.appt._id}
+                  onClick={submitNote}
+                  style={{
+                    padding: '0.55rem 1.35rem',
+                    borderRadius: '8px',
+                    border: 'none',
+                    background: noteModal.status === 'plan_sent' ? 'linear-gradient(135deg, #059669 0%, #047857 100%)' : '#475569',
+                    color: '#ffffff',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    fontSize: '0.85rem',
+                  }}
+                >
+                  {noteModal.status === 'plan_sent' ? <><Send size={14} /> Send Plan to Patient</> : <><Archive size={14} /> Close Consultation</>}
                 </button>
               </div>
             </div>
@@ -1485,7 +1728,7 @@ const AdminAppointments: React.FC = () => {
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
-            <div style={{ background: '#ef4444', padding: '1.2rem 1.5rem', color: '#ffffff', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ background: '#ef4444', padding: '1.2rem 1.5rem', color: '#ffffff', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <AlertCircle size={20} />
                 <div>

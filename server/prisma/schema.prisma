@@ -18,11 +18,18 @@ enum Status {
 }
 
 enum AppointmentStatus {
+  // Clinic appointment flow
   pending
   confirmed
   rescheduled
   completed
   cancelled
+  // Online consultation flow
+  new
+  under_review
+  plan_sent
+  booked_visit
+  closed
 }
 
 model User {
@@ -70,6 +77,10 @@ model Service {
 
 model Appointment {
   id              Int               @id @default(autoincrement())
+  /// "appointment" = clinic visit, "consultation" = online consultation request
+  type            String            @default("appointment") @db.VarChar(20)
+  /// For consultations: the clinic appointment created when the patient books a visit
+  linkedAppointmentId Int?
   patientName     String
   phone           String
   email           String
@@ -98,6 +109,51 @@ model Testimonial {
   status      Status   @default(active)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+}
+
+model Feedback {
+  id                        Int      @id @default(autoincrement())
+  name                      String
+  phone                     String   @default("")
+  email                     String
+  subject                   String   @default("General Inquiry")
+  message                   String   @db.Text
+  rating                    Int      @default(5)
+  status                    String   @default("unread")
+  hasVideo                  Boolean  @default(false)
+  videoUrl                  String?  @db.VarChar(2048)
+  videoName                 String?
+  videoSize                 String?
+  isPublishedToTestimonials Boolean  @default(false)
+  createdAt                 DateTime @default(now())
+  updatedAt                 DateTime @updatedAt
+}
+
+/// Uploaded files (compressed videos, photos, PDF reports) stored inside the database.
+/// The bytes live in MediaChunk rows of <= 512KB so they fit MariaDB's default
+/// max_allowed_packet (1MB) and can be streamed with HTTP Range requests.
+model Media {
+  id           Int          @id @default(autoincrement())
+  /// Random secret that must appear in the URL, so ids can't be enumerated.
+  token        String       @db.VarChar(64)
+  filename     String
+  mimeType     String
+  size         Int
+  originalSize Int
+  chunkSize    Int
+  kind         String       @default("upload")
+  createdAt    DateTime     @default(now())
+  chunks       MediaChunk[]
+}
+
+model MediaChunk {
+  id      Int   @id @default(autoincrement())
+  mediaId Int
+  index   Int
+  data    Bytes @db.MediumBlob
+  media   Media @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+
+  @@unique([mediaId, index])
 }
 
 model FAQ {

@@ -32,26 +32,18 @@ const DEMO_SERVICES: Service[] = [
 
 const ServicesPage: React.FC = () => {
   const navigate = useNavigate();
-  const [services, setServices] = useState<Service[]>(DEMO_SERVICES);
+  // null = still loading. The admin-managed list from the API always wins;
+  // the built-in list is only used when the server can't be reached.
+  const [services, setServices] = useState<Service[] | null>(null);
   const [search, setSearch] = useState('');
 
   useEffect(() => {
-    document.title = 'Our Treatments | KAYAL Dental Care';
     servicesAPI.getAll()
-      .then(r => {
-        const fetched: Service[] = r.data?.data || [];
-        const validSlugs = new Set(DEMO_SERVICES.map(s => s.slug));
-        const filtered = fetched.filter(s => validSlugs.has(s.slug));
-        if (filtered.length >= 10) {
-          setServices(filtered);
-        } else {
-          setServices(DEMO_SERVICES);
-        }
-      })
+      .then(r => setServices(Array.isArray(r.data?.data) ? r.data.data : []))
       .catch(() => setServices(DEMO_SERVICES));
   }, []);
 
-  const list = (services.length > 0 ? services : DEMO_SERVICES).filter(s =>
+  const list = (services ?? []).filter(s =>
     s.name.toLowerCase().includes(search.toLowerCase())
   );
 
@@ -84,12 +76,17 @@ const ServicesPage: React.FC = () => {
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(min(280px, 100%), 1fr))', gap: '1.75rem' }}>
             {list.map(service => {
-              const imgSrc = SERVICE_IMAGES[service.slug] || service.image || '/assets/about-clinic-real.jpg';
+              // An image uploaded in admin takes priority over the built-in artwork.
+              const imgSrc = service.image || SERVICE_IMAGES[service.slug] || '/assets/about-clinic-real.jpg';
 
               return (
                 <div
                   key={service._id}
+                  role="link"
+                  tabIndex={0}
+                  aria-label={`${service.name} — view treatment details`}
                   onClick={() => navigate(`/services/${service.slug}`)}
+                  onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate(`/services/${service.slug}`); } }}
                   style={{
                     background: 'white',
                     border: '1.5px solid var(--gray-100)',
@@ -122,9 +119,14 @@ const ServicesPage: React.FC = () => {
             })}
           </div>
 
-          {list.length === 0 && (
+          {services === null && (
+            <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--gray-500)' }} aria-busy="true">
+              Loading treatments…
+            </div>
+          )}
+          {services !== null && list.length === 0 && (
             <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--gray-500)' }}>
-              No services found matching "{search}"
+              {search ? `No services found matching "${search}"` : 'Treatments will be listed here soon.'}
             </div>
           )}
         </div>

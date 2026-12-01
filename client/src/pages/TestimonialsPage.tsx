@@ -78,11 +78,12 @@ const REAL_VIDEOS: VideoItem[] = [
 
 const TestimonialsPage: React.FC = () => {
   const navigate = useNavigate();
-  const [testimonials, setTestimonials] = useState<Testimonial[]>([]);
+  const [testimonials, setTestimonials] = useState<Testimonial[] | null>(null);
   const [videoList, setVideoList] = useState<VideoItem[]>(REAL_VIDEOS);
 
-  const list = testimonials.length > 0 ? testimonials : DEMO;
-  const avg = (list.reduce((a, t) => a + t.rating, 0) / list.length).toFixed(1);
+  // Admin-managed testimonials win; demo list only when the server is unreachable.
+  const list = testimonials ?? [];
+  const avg = list.length ? (list.reduce((a, t) => a + t.rating, 0) / list.length).toFixed(1) : '5.0';
 
   const resolveVideoUrl = (url?: string): string => {
     if (!url) return '';
@@ -183,13 +184,12 @@ const TestimonialsPage: React.FC = () => {
 
   useEffect(() => {
     document.title = 'Testimonials & Reviews | KAYAL Dental Care';
-    testimonialsAPI.getAll().then(r => setTestimonials(r.data?.data || [])).catch(() => setTestimonials(DEMO));
+    testimonialsAPI.getAll().then(r => setTestimonials(Array.isArray(r.data?.data) ? r.data.data : [])).catch(() => setTestimonials(DEMO));
     loadAllVideos();
 
-    // Auto-poll published videos every 2.5s for live cross-origin admin updates
-    const pollInterval = setInterval(() => {
-      loadAllVideos();
-    }, 2500);
+    // Refresh when the visitor returns to this tab (no constant background polling).
+    const onVisible = () => { if (document.visibilityState === 'visible') loadAllVideos(); };
+    document.addEventListener('visibilitychange', onVisible);
 
     window.addEventListener('storage', loadAllVideos);
     let bc: BroadcastChannel | null = null;
@@ -199,7 +199,7 @@ const TestimonialsPage: React.FC = () => {
     } catch { }
 
     return () => {
-      clearInterval(pollInterval);
+      document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('storage', loadAllVideos);
       if (bc) bc.close();
     };

@@ -38,20 +38,10 @@ const Footer: React.FC = () => {
                 <MapPin size={15} className="footer__brand-icon" style={{ marginTop: '2px' }} />
                 <span><strong>Ramanathapuram:</strong> XXXV+3RW, Olymbus, Ramanathapuram, Coimbatore - 641045</span>
               </div>
-              <div className="footer__brand-contact-item" style={{ alignItems: 'flex-start' }}>
-                <MapPin size={15} className="footer__brand-icon" style={{ marginTop: '2px' }} />
-                <span><strong>Thudiyalur:</strong> Harish Complex, NGGO Colony Rd, Thudiyalur, Coimbatore - 641017</span>
-              </div>
               <div className="footer__brand-contact-item">
                 <a href="tel:+919361196419" className="footer__brand-contact-link">
                   <Phone size={14} className="footer__brand-icon" />
-                  <span>+91 93611 96419 (Ramanathapuram)</span>
-                </a>
-              </div>
-              <div className="footer__brand-contact-item">
-                <a href="tel:+919486422933" className="footer__brand-contact-link">
-                  <Phone size={14} className="footer__brand-icon" />
-                  <span>+91 94864 22933 (Thudiyalur)</span>
+                  <span>+91 93611 96419</span>
                 </a>
               </div>
               <div className="footer__brand-contact-item">
@@ -135,8 +125,8 @@ const Footer: React.FC = () => {
               <ul className="footer__links">
                 <li><Link to="/contact#enquiry" className="footer__link" onClick={() => handleLinkClick('/contact#enquiry')}>Enquiry Form</Link></li>
                 <li><a href="https://wa.me/919361196419" target="_blank" rel="noopener noreferrer" className="footer__link">WhatsApp Chat</a></li>
-                <li><Link to="/contact#locations" className="footer__link" onClick={() => handleLinkClick('/contact#locations')}>Clinic Locations</Link></li>
-                <li><a href="https://maps.app.goo.gl/GPBrH5RUoKgdUdGX7" target="_blank" rel="noopener noreferrer" className="footer__link">Thudiyalur Map ↗</a></li>
+                <li><Link to="/contact#locations" className="footer__link" onClick={() => handleLinkClick('/contact#locations')}>Clinic Location</Link></li>
+                <li><a href="https://www.google.com/maps/place/Kayal+Dental+Care+Ramanathapuram/@10.9977286,76.9920011,17z/data=!4m6!3m5!1s0x3ba8590003ed3fd7:0x3a4217cf87d888b9!8m2!3d10.9977286!4d76.994576!16s%2Fg%2F11z_fty_5h" target="_blank" rel="noopener noreferrer" className="footer__link">Clinic Map ↗</a></li>
                 <li><a href="https://linktr.ee/kayaldental" target="_blank" rel="noopener noreferrer" className="footer__link">Linktree Hub ↗</a></li>
                 <li><Link to="/book-appointment" className="footer__link" onClick={() => handleLinkClick('/book-appointment')}>Book Consultation</Link></li>
               </ul>
@@ -189,8 +179,8 @@ const Footer: React.FC = () => {
         <div className="footer__bottom">
           <p>© {currentYear} Kayal Dental Tourism. All Rights Reserved.</p>
           <div className="footer__bottom-links">
-            <Link to="/faqs" className="footer__bottom-link">FAQs</Link>
-            <Link to="/contact" className="footer__bottom-link">Contact</Link>
+            <Link to="/privacy-policy" className="footer__bottom-link">Privacy Policy</Link>
+            <Link to="/terms" className="footer__bottom-link">Terms of Service</Link>
           </div>
         </div>
       </div>

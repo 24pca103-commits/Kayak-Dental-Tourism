@@ -3,214 +3,202 @@ import crypto from 'crypto';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
-import prisma, { isDbOnline } from '../config/prisma';
+import { isDbOnline } from '../config/prisma';
 import { sendConfirmationEmail, sendStatusNotificationEmail } from '../services/emailService';
 import { uploadToCloudinary, isCloudinaryConfigured } from '../config/cloudinary';
-import {
-  cleanStr,
-  isValidEmail,
-  isValidPhone,
-  isSafeAttachmentUrl,
-  todayInIST,
-  DATE_RE,
-} from '../middleware/security';
+import { saveFileToDb, saveDataUrlToDb } from '../services/media';
+import { createStore, compact } from '../store';
+import { doctorStore } from './doctorController';
+import { cleanStr, isValidEmail, isValidPhone, isSafeAttachmentUrl, todayInIST, DATE_RE } from '../middleware/security';
 
-export const ALLOWED_STATUS_TRANSITIONS: Record<string, string[]> = {
-  pending: ['rescheduled', 'confirmed', 'cancelled'],
-  rescheduled: ['confirmed', 'cancelled'],
-  confirmed: ['completed', 'cancelled'],
-  completed: [],
-  cancelled: ['pending'],
+/* ── Booking types & their status flows ────────────────────────
+ * appointment  (clinic visit):        pending → confirmed → completed, with rescheduled / cancelled
+ * consultation (online consultation): new → under_review → plan_sent → booked_visit, or closed
+ */
+export type BookingType = 'appointment' | 'consultation';
+
+export const STATUS_FLOWS: Record<BookingType, Record<string, string[]>> = {
+  appointment: {
+    pending: ['rescheduled', 'confirmed', 'cancelled'],
+    rescheduled: ['confirmed', 'cancelled'],
+    confirmed: ['completed', 'cancelled'],
+    completed: [],
+    cancelled: ['pending'],
+  },
+  consultation: {
+    new: ['under_review', 'closed'],
+    under_review: ['plan_sent', 'closed'],
+    plan_sent: ['booked_visit', 'closed'],
+    booked_visit: [],
+    closed: ['new'],
+  },
 };
 
+/** @deprecated kept for older imports — clinic appointment flow */
+export const ALLOWED_STATUS_TRANSITIONS = STATUS_FLOWS.appointment;
+
+const VALID_STATUSES = [
+  'pending', 'confirmed', 'rescheduled', 'completed', 'cancelled',
+  'new', 'under_review', 'plan_sent', 'booked_visit', 'closed',
+] as const;
+type Status = (typeof VALID_STATUSES)[number];
+
+const INITIAL_STATUS: Record<BookingType, Status> = { appointment: 'pending', consultation: 'new' };
+const CONSULTATION_TIME = 'Online Consultation';
+
+/** Older rows have no type: online consultations were saved with the time "Online Consultation". */
+export const bookingTypeOf = (a: { type?: string | null; appointmentTime?: string | null }): BookingType =>
+  a.type === 'consultation' || (!a.type && a.appointmentTime === CONSULTATION_TIME) ? 'consultation' : 'appointment';
+
+/** Map a legacy clinic-style status onto the consultation flow. */
+export const legacyConsultationStatus = (s: string): Status =>
+  (({ pending: 'new', confirmed: 'under_review', rescheduled: 'under_review', completed: 'plan_sent', cancelled: 'closed' } as Record<string, Status>)[s] ||
+    (VALID_STATUSES.includes(s as Status) ? (s as Status) : 'new'));
+
+export const ANY_DOCTOR = 'Any Available Doctor';
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
 export interface AppointmentItem {
+  id: number;
   _id: string;
-  id?: number;
+  type: BookingType;
+  linkedAppointmentId?: number | null;
   patientName: string;
   phone: string;
   email: string;
-  serviceId?: number | null;
-  serviceName?: string;
+  serviceName?: string | null;
   doctorId?: number | null;
-  doctorName?: string;
+  doctorName?: string | null;
   appointmentDate: string;
   appointmentTime: string;
-  message?: string;
-  status: 'pending' | 'confirmed' | 'rescheduled' | 'completed' | 'cancelled';
-  adminNote?: string;
+  message?: string | null;
+  status: Status;
+  adminNote?: string | null;
   attachments?: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
-const APPOINTMENTS_DATA_FILE = path.join(__dirname, '../../data/appointments.json');
+const formatAppointment = (a: any): AppointmentItem => {
+  const type = bookingTypeOf(a);
+  let status: Status = VALID_STATUSES.includes(a.status) ? a.status : INITIAL_STATUS[type];
+  // A consultation must always carry a consultation-flow status (legacy rows used clinic statuses).
+  if (type === 'consultation' && !(status in STATUS_FLOWS.consultation)) status = legacyConsultationStatus(status);
+  return {
+    ...a,
+    _id: String(a.id),
+    type,
+    appointmentDate: a.appointmentDate ? new Date(a.appointmentDate).toISOString() : '',
+    status,
+  };
+};
 
-const INITIAL_DEMO_APPOINTMENTS: AppointmentItem[] = [
-  {
-    _id: 'bk_demo_1',
-    id: 101,
-    patientName: 'Sarah Jenkins',
-    phone: '+44 7911 123456',
-    email: 'sarah.j@example.co.uk',
-    serviceName: 'Dental Implants',
-    doctorName: 'Dr. Anitha Rao',
-    appointmentDate: new Date(Date.now() + 86400000 * 3).toISOString(),
-    appointmentTime: '10:00 AM',
-    message: 'Travelling from London for full arch dental implant consultation.',
-    status: 'pending',
-    adminNote: '',
-    attachments: null,
-    createdAt: new Date(Date.now() - 3600000 * 5).toISOString(),
-    updatedAt: new Date(Date.now() - 3600000 * 5).toISOString(),
-  },
-  {
-    _id: 'bk_demo_2',
-    id: 102,
-    patientName: 'David Miller',
-    phone: '+1 415 555 2671',
-    email: 'david.miller@example.com',
-    serviceName: 'Smile Designing',
-    doctorName: 'Dr. Priya Sharma',
-    appointmentDate: new Date(Date.now() + 86400000 * 4).toISOString(),
-    appointmentTime: '11:30 AM',
-    message: 'Inquiring about veneers and complete smile makeover package.',
-    status: 'confirmed',
-    adminNote: 'Virtual consultation completed. Airport pickup requested.',
-    attachments: null,
-    createdAt: new Date(Date.now() - 3600000 * 22).toISOString(),
-    updatedAt: new Date(Date.now() - 3600000 * 20).toISOString(),
-  },
-  {
-    _id: 'bk_demo_3',
-    id: 103,
-    patientName: 'Rajesh Kumar',
-    phone: '+91 98765 43210',
-    email: 'rajesh.k@example.com',
-    serviceName: 'Teeth Alignment',
-    doctorName: 'Dr. Ramesh Kumar',
-    appointmentDate: new Date(Date.now() + 86400000 * 2).toISOString(),
-    appointmentTime: '4:00 PM',
-    message: 'Need consultation for clear invisible aligners.',
-    status: 'rescheduled',
-    adminNote: 'Rescheduled on patient request from morning slot.',
-    attachments: null,
-    createdAt: new Date(Date.now() - 3600000 * 48).toISOString(),
-    updatedAt: new Date(Date.now() - 3600000 * 12).toISOString(),
-  }
-];
+export const appointmentStore = createStore<AppointmentItem>({
+  model: 'appointment',
+  file: 'appointments.json',
+  seed: [],
+  orderBy: { createdAt: 'desc' },
+  sort: (a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')),
+  format: formatAppointment,
+  toDb: (a) =>
+    compact({
+      type: a.type,
+      linkedAppointmentId: a.linkedAppointmentId,
+      patientName: a.patientName,
+      phone: a.phone,
+      email: a.email,
+      serviceName: a.serviceName,
+      // Doctor relation ids only exist in the database; keep the readable name everywhere.
+      doctorId: isDbOnline() ? a.doctorId : undefined,
+      doctorName: a.doctorName,
+      appointmentDate: a.appointmentDate !== undefined ? new Date(a.appointmentDate) : undefined,
+      appointmentTime: a.appointmentTime,
+      message: a.message,
+      status: a.status,
+      adminNote: a.adminNote,
+      attachments: a.attachments,
+    }),
+});
 
-function loadAppointmentsFromDisk(): AppointmentItem[] {
-  try {
-    if (fs.existsSync(APPOINTMENTS_DATA_FILE)) {
-      const raw = fs.readFileSync(APPOINTMENTS_DATA_FILE, 'utf-8');
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
-      }
-    }
-    fs.mkdirSync(path.dirname(APPOINTMENTS_DATA_FILE), { recursive: true });
-    fs.writeFileSync(APPOINTMENTS_DATA_FILE, JSON.stringify(INITIAL_DEMO_APPOINTMENTS, null, 2), 'utf-8');
-    return INITIAL_DEMO_APPOINTMENTS;
-  } catch (err) {
-    console.error('Error reading appointments.json:', err);
-    return INITIAL_DEMO_APPOINTMENTS;
-  }
-}
-
-function saveAppointmentsToDisk(list: AppointmentItem[]) {
-  try {
-    fs.mkdirSync(path.dirname(APPOINTMENTS_DATA_FILE), { recursive: true });
-    fs.writeFileSync(APPOINTMENTS_DATA_FILE, JSON.stringify(list, null, 2), 'utf-8');
-  } catch (err) {
-    console.error('Error writing appointments.json:', err);
-  }
-}
-
+/* ── Uploads ───────────────────────────────────────────────── */
 const uploadsDir = path.join(__dirname, '../../uploads');
-if (!fs.existsSync(uploadsDir)) {
-  fs.mkdirSync(uploadsDir, { recursive: true });
-}
+if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
 
 // Patient uploads: photos, X-rays/PDF reports and review videos only.
 const ALLOWED_UPLOAD_EXT = /^\.(jpe?g|png|gif|webp|heic|heif|pdf|mp4|webm|mov|m4v|mkv|avi|3gp|ogv|flv|wmv|ts)$/i;
 const ALLOWED_UPLOAD_MIME = /^(image\/(jpeg|png|gif|webp|heic|heif)|application\/pdf|video\/[a-z0-9.+-]+)$/i;
 
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => {
-    cb(null, uploadsDir);
-  },
-  filename: (_req, file, cb) => {
-    const uniqueSuffix = Date.now() + '-' + crypto.randomBytes(6).toString('hex');
-    const ext = path.extname(file.originalname).toLowerCase();
-    const baseName = path.basename(file.originalname, path.extname(file.originalname))
-      .replace(/[^a-zA-Z0-9_-]/g, '_')
-      .slice(0, 60);
-    cb(null, `${baseName}-${uniqueSuffix}${ext}`);
-  },
-});
-
 export const upload = multer({
-  storage,
-  limits: { fileSize: 100 * 1024 * 1024, files: 5 }, // 100MB per file (review videos)
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, uploadsDir),
+    filename: (_req, file, cb) => {
+      const ext = path.extname(file.originalname).toLowerCase();
+      const base = path
+        .basename(file.originalname, path.extname(file.originalname))
+        .replace(/[^a-zA-Z0-9_-]/g, '_')
+        .slice(0, 60);
+      cb(null, `${base}-${Date.now()}-${crypto.randomBytes(6).toString('hex')}${ext}`);
+    },
+  }),
+  limits: { fileSize: 100 * 1024 * 1024, files: 5 },
   fileFilter: (_req, file, cb) => {
     const ext = path.extname(file.originalname);
     const genericVideo =
       /^\.(mp4|webm|mov|m4v|mkv|avi|3gp|ogv|flv|wmv|ts)$/i.test(ext) &&
       (!file.mimetype || file.mimetype === 'application/octet-stream');
-    if (ALLOWED_UPLOAD_EXT.test(ext) && (ALLOWED_UPLOAD_MIME.test(file.mimetype) || genericVideo)) {
-      cb(null, true);
-    } else {
-      cb(new Error('Only images, PDF reports and video files can be uploaded.'));
-    }
+    if (ALLOWED_UPLOAD_EXT.test(ext) && (ALLOWED_UPLOAD_MIME.test(file.mimetype) || genericVideo)) cb(null, true);
+    else cb(new Error('Only images, PDF reports and video files can be uploaded.'));
   },
 });
 
-const VALID_STATUSES = ['pending', 'confirmed', 'rescheduled', 'completed', 'cancelled'] as const;
-
-/** Normalise a slot label for conflict comparison ("10:00 am" === "10:00 AM"). */
-const slotKey = (t: string) => t.replace(/\s+/g, ' ').trim().toUpperCase();
-/** Bookings without a concrete clock time (e.g. online consultation requests) never conflict. */
-const isClockSlot = (t: string) => /^\d{1,2}:\d{2}\s?(AM|PM)?$/i.test(t.trim());
-
+/**
+ * POST /appointments/upload
+ * Storage order: MariaDB (videos compressed) → Cloudinary → local disk.
+ */
 export const uploadAppointmentFiles = async (req: Request, res: Response): Promise<void> => {
+  const files = (req.files as Express.Multer.File[]) || [];
+  if (!files.length) {
+    res.status(400).json({ success: false, message: 'No files uploaded' });
+    return;
+  }
   try {
-    const files = req.files as Express.Multer.File[];
-    if (!files || files.length === 0) {
-      res.status(400).json({ success: false, message: 'No files uploaded' });
-      return;
-    }
-
-    const host = req.get('host') || 'kayal-dental-tourism-treatment.onrender.com';
-    const protocol = req.protocol === 'https' || req.get('x-forwarded-proto') === 'https' ? 'https' : 'http';
-    const baseUrl = `${protocol}://${host}`;
+    const host = req.get('host') || 'localhost';
+    const protocol = req.secure || req.get('x-forwarded-proto') === 'https' ? 'https' : 'http';
 
     const uploaded = await Promise.all(
       files.map(async (f) => {
-        let finalUrl = `${baseUrl}/uploads/${f.filename}`;
+        let url = `${protocol}://${host}/uploads/${f.filename}`;
+        let size = f.size;
+        let stored = false;
 
-        if (isCloudinaryConfigured()) {
+        try {
+          const media = await saveFileToDb(f.path, { filename: f.originalname, mimeType: f.mimetype, kind: 'patient-upload' });
+          if (media) {
+            url = media.url;
+            size = media.size;
+            stored = true;
+            fs.unlink(f.path, () => undefined);
+          }
+        } catch (err) {
+          console.warn(`[upload] DB storage failed for ${f.originalname}:`, (err as Error).message);
+        }
+
+        if (!stored && isCloudinaryConfigured()) {
           try {
-            const cldPromise = uploadToCloudinary(f.path, 'kayal_dental/patient_media');
-            const timeoutPromise = new Promise<null>((_, reject) =>
-              setTimeout(() => reject(new Error('Cloudinary response timeout (fallback to local server disk)')), 12000)
-            );
-            const cldRes = await Promise.race([cldPromise, timeoutPromise]);
-            if (cldRes?.url) {
-              finalUrl = cldRes.url;
-              console.log(`[Cloudinary] Successfully uploaded ${f.originalname} to: ${finalUrl}`);
+            const result = await Promise.race([
+              uploadToCloudinary(f.path, 'kayal_dental/patient_media'),
+              new Promise<null>((_, reject) => setTimeout(() => reject(new Error('Cloudinary timeout')), 60_000)),
+            ]);
+            if (result?.url) {
+              url = result.url;
+              fs.unlink(f.path, () => undefined);
             }
-          } catch (cldErr: any) {
-            console.warn(`[Cloudinary] Upload notice for ${f.originalname}:`, cldErr.message, '(Using local disk fallback)');
+          } catch (err) {
+            console.warn(`[upload] Cloudinary failed for ${f.originalname}:`, (err as Error).message);
           }
         }
 
-        return {
-          name: f.originalname,
-          filename: f.filename,
-          url: finalUrl,
-          size: f.size,
-          type: f.mimetype,
-        };
+        return { name: f.originalname, url, size, type: f.mimetype };
       })
     );
 
@@ -221,125 +209,114 @@ export const uploadAppointmentFiles = async (req: Request, res: Response): Promi
   }
 };
 
-export const getAppointments = async (req: Request, res: Response): Promise<void> => {
-  const { status, date, doctorName, serviceName, page = 1, limit = 100 } = req.query;
-  const take = Math.min(Math.max(Number(limit) || 100, 1), 500);
-  const skip = (Math.max(Number(page) || 1, 1) - 1) * take;
+/* ── Slot logic ────────────────────────────────────────────── */
+const slotKey = (t: string) => t.replace(/\s+/g, ' ').trim().toUpperCase();
+/** Bookings without a concrete clock time (e.g. online consultation requests) never conflict. */
+const isClockSlot = (t: string) => /^\d{1,2}:\d{2}\s?(AM|PM)?$/i.test(t.trim());
+const dayKey = (iso: string) => (iso || '').slice(0, 10);
+const weekdayOf = (dateStr: string) => WEEKDAYS[new Date(`${dateStr}T00:00:00.000Z`).getUTCDay()];
 
-  const returnFromDisk = () => {
-    let list = loadAppointmentsFromDisk();
-    if (status && typeof status === 'string' && status !== 'all') {
-      list = list.filter((a) => a.status === status);
-    }
-    if (doctorName && typeof doctorName === 'string') {
-      list = list.filter((a) => a.doctorName?.toLowerCase().includes((doctorName as string).toLowerCase()));
-    }
-    if (serviceName && typeof serviceName === 'string') {
-      list = list.filter((a) => a.serviceName?.toLowerCase().includes((serviceName as string).toLowerCase()));
-    }
-    if (date && typeof date === 'string') {
-      const targetDateStr = date.includes('T') ? date.split('T')[0] : date;
-      list = list.filter((a) => a.appointmentDate && a.appointmentDate.startsWith(targetDateStr));
-    }
-    const paged = list.slice(skip, skip + take);
-    res.json({ success: true, data: paged, total: list.length, page: Number(page), limit: take });
-  };
+/**
+ * Which clock slots are full for `doctorName` on `dateStr`?
+ *  - A specific doctor: taken if that doctor already has the slot, or if every
+ *    active doctor is busy then (bookings for "any doctor" also need someone).
+ *  - "Any available doctor": taken only when all active doctors are busy.
+ */
+const computeBookedTimes = async (dateStr: string, doctorName: string) => {
+  const [all, doctors] = await Promise.all([appointmentStore.list(), doctorStore.list({ status: 'active' })]);
+  const capacity = Math.max(doctors.length, 1);
+  const sameDay = all.filter(
+    (a) => a.status !== 'cancelled' && dayKey(a.appointmentDate) === dateStr && isClockSlot(a.appointmentTime || '')
+  );
 
-  if (!isDbOnline()) {
-    return returnFromDisk();
+  const perSlot = new Map<string, { total: number; doctors: Set<string> }>();
+  for (const a of sameDay) {
+    const key = slotKey(a.appointmentTime);
+    const entry = perSlot.get(key) || { total: 0, doctors: new Set<string>() };
+    entry.total += 1;
+    if (a.doctorName && a.doctorName !== ANY_DOCTOR) entry.doctors.add(a.doctorName.toLowerCase());
+    perSlot.set(key, entry);
   }
 
+  const specific = doctorName && doctorName !== ANY_DOCTOR ? doctorName.toLowerCase() : '';
+  const booked: string[] = [];
+  for (const [key, entry] of perSlot) {
+    const full = entry.total >= capacity;
+    if (full || (specific && entry.doctors.has(specific))) booked.push(key);
+  }
+  return { booked, doctors };
+};
+
+/* ── Handlers ──────────────────────────────────────────────── */
+export const getAppointments = async (req: Request, res: Response): Promise<void> => {
   try {
-    const where: any = {};
+    const { status, date, doctorName, serviceName } = req.query;
+    const take = Math.min(Math.max(Number(req.query.limit) || 100, 1), 500);
+    const page = Math.max(Number(req.query.page) || 1, 1);
 
-    if (status && typeof status === 'string' && status !== 'all') {
-      where.status = status;
+    let list = await appointmentStore.list();
+    const type = req.query.type;
+    if (type === 'appointment' || type === 'consultation') list = list.filter((a) => a.type === type);
+    if (typeof status === 'string' && status && status !== 'all') list = list.filter((a) => a.status === status);
+    if (typeof doctorName === 'string' && doctorName) {
+      const q = doctorName.toLowerCase();
+      list = list.filter((a) => (a.doctorName || '').toLowerCase().includes(q));
     }
-    if (doctorName && typeof doctorName === 'string') {
-      where.doctorName = { contains: doctorName };
+    if (typeof serviceName === 'string' && serviceName) {
+      const q = serviceName.toLowerCase();
+      list = list.filter((a) => (a.serviceName || '').toLowerCase().includes(q));
     }
-    if (serviceName && typeof serviceName === 'string') {
-      where.serviceName = { contains: serviceName };
-    }
-    if (date && typeof date === 'string') {
-      const dateStr = date.includes('T') ? date.split('T')[0] : date;
-      const startDate = new Date(`${dateStr}T00:00:00.000Z`);
-      const endDate = new Date(`${dateStr}T23:59:59.999Z`);
-      where.appointmentDate = { gte: startDate, lte: endDate };
-    }
+    if (typeof date === 'string' && date) list = list.filter((a) => dayKey(a.appointmentDate) === date.slice(0, 10));
 
-    const [dbAppointments, total] = await Promise.all([
-      prisma.appointment.findMany({
-        where,
-        orderBy: { createdAt: 'desc' },
-        skip,
-        take,
-      }),
-      prisma.appointment.count({ where }),
-    ]);
-
-    const formattedData = dbAppointments.map((a) => ({
-      ...a,
-      _id: String(a.id),
-      appointmentDate: a.appointmentDate instanceof Date ? a.appointmentDate.toISOString() : String(a.appointmentDate),
-      createdAt: a.createdAt instanceof Date ? a.createdAt.toISOString() : String(a.createdAt),
-      updatedAt: a.updatedAt instanceof Date ? a.updatedAt.toISOString() : String(a.updatedAt),
-    }));
-
-    // Merge with any disk appointments
-    const diskAppointments = loadAppointmentsFromDisk();
-    const dbIds = new Set(formattedData.map((a) => a._id));
-    const merged = [
-      ...formattedData,
-      ...diskAppointments.filter((d) => !dbIds.has(d._id) && !dbIds.has(String(d.id))),
-    ];
-
-    res.json({ success: true, data: merged, total: merged.length, page: Number(page), limit: take });
-  } catch (error: any) {
-    returnFromDisk();
+    res.json({
+      success: true,
+      data: list.slice((page - 1) * take, page * take),
+      total: list.length,
+      page,
+      limit: take,
+    });
+  } catch (err) {
+    console.error('getAppointments error:', err);
+    res.status(500).json({ success: false, message: 'Failed to load appointments' });
   }
 };
 
 export const getAppointmentStats = async (_req: Request, res: Response): Promise<void> => {
-  const returnStatsFromDisk = () => {
-    const list = loadAppointmentsFromDisk();
-    const total = list.length;
-    const pending = list.filter((a) => a.status === 'pending').length;
-    const confirmed = list.filter((a) => a.status === 'confirmed').length;
-    const completed = list.filter((a) => a.status === 'completed').length;
-    const cancelled = list.filter((a) => a.status === 'cancelled').length;
-    res.json({ success: true, data: { total, pending, confirmed, completed, cancelled } });
-  };
-
-  if (!isDbOnline()) {
-    return returnStatsFromDisk();
-  }
-
   try {
-    const [total, pending, confirmed, completed, cancelled] = await Promise.all([
-      prisma.appointment.count(),
-      prisma.appointment.count({ where: { status: 'pending' } }),
-      prisma.appointment.count({ where: { status: 'confirmed' } }),
-      prisma.appointment.count({ where: { status: 'completed' } }),
-      prisma.appointment.count({ where: { status: 'cancelled' } }),
-    ]);
-    res.json({ success: true, data: { total, pending, confirmed, completed, cancelled } });
-  } catch (error: any) {
-    returnStatsFromDisk();
+    const list = await appointmentStore.list();
+    const appts = list.filter((a) => a.type === 'appointment');
+    const consults = list.filter((a) => a.type === 'consultation');
+    const countIn = (rows: AppointmentItem[], statuses: string[]) =>
+      Object.fromEntries(statuses.map((s) => [s, rows.filter((a) => a.status === s).length]));
+    res.json({
+      success: true,
+      data: {
+        // Clinic appointment counts (top level kept for older dashboards)
+        total: appts.length,
+        ...countIn(appts, Object.keys(STATUS_FLOWS.appointment)),
+        appointments: { total: appts.length, ...countIn(appts, Object.keys(STATUS_FLOWS.appointment)) },
+        consultations: { total: consults.length, ...countIn(consults, Object.keys(STATUS_FLOWS.consultation)) },
+      },
+    });
+  } catch (err) {
+    console.error('getAppointmentStats error:', err);
+    res.status(500).json({ success: false, message: 'Failed to load statistics' });
   }
 };
 
 export const createAppointment = async (req: Request, res: Response): Promise<void> => {
   try {
-    // NOTE: `status` and `adminNote` are intentionally NOT read from the public request —
-    // a patient must never be able to self-confirm a booking or write admin notes.
+    // `status` and `adminNote` are intentionally NOT read from the public request.
     const body = req.body || {};
     const patientName = cleanStr(body.patientName, 100);
     const phone = cleanStr(body.phone, 30);
     const email = cleanStr(body.email, 254).toLowerCase();
     const serviceName = cleanStr(body.serviceName, 120) || 'General Dental Consultation';
-    const doctorName = cleanStr(body.doctorName, 120) || 'Any Available Doctor';
-    const appointmentTime = cleanStr(body.appointmentTime, 40) || '10:00 AM';
+    const requestedDoctor = cleanStr(body.doctorName, 120);
+    const type: BookingType =
+      body.type === 'consultation' || cleanStr(body.appointmentTime, 40) === CONSULTATION_TIME ? 'consultation' : 'appointment';
+    // Consultations have no clinic slot; appointments need a concrete time.
+    const appointmentTime = type === 'consultation' ? CONSULTATION_TIME : cleanStr(body.appointmentTime, 40) || '10:00 AM';
     const message = cleanStr(body.message, 2000);
 
     const errors: string[] = [];
@@ -349,25 +326,42 @@ export const createAppointment = async (req: Request, res: Response): Promise<vo
     if (!isValidPhone(phone)) errors.push('Please enter a valid phone number.');
     if (!isValidEmail(email)) errors.push('Please enter a valid email address.');
 
-    // Date: YYYY-MM-DD, not in the past, at most one year ahead
     const rawDate = cleanStr(body.appointmentDate, 40);
-    const dateStr = rawDate ? rawDate.split('T')[0] : todayInIST();
+    // A consultation is a request received today; only clinic visits carry a chosen date.
+    const dateStr = type === 'consultation' || !rawDate ? todayInIST() : rawDate.split('T')[0];
     const today = todayInIST();
     if (!DATE_RE.test(dateStr) || isNaN(new Date(`${dateStr}T00:00:00.000Z`).getTime())) {
       errors.push('Please choose a valid appointment date.');
     } else {
+      const d = new Date(`${dateStr}T00:00:00.000Z`);
+      const minDate = new Date(`${today}T00:00:00.000Z`);
+      minDate.setUTCDate(minDate.getUTCDate() - 1); // tolerate visitor timezone differences
       const maxDate = new Date(`${today}T00:00:00.000Z`);
       maxDate.setUTCFullYear(maxDate.getUTCFullYear() + 1);
-      // Allow "yesterday" in UTC terms to tolerate timezone differences of the visitor's browser.
-      const minDate = new Date(`${today}T00:00:00.000Z`);
-      minDate.setUTCDate(minDate.getUTCDate() - 1);
-      const d = new Date(`${dateStr}T00:00:00.000Z`);
       if (d < minDate) errors.push('Appointment date cannot be in the past.');
       if (d > maxDate) errors.push('Appointments can be booked up to one year in advance.');
     }
 
-    // Attachments: at most 5, each a safe URL / data URL
-    let attachmentsStr: string | null = null;
+    // Doctor: must be an active doctor, or "Any Available Doctor".
+    let doctorName = ANY_DOCTOR;
+    let doctorId: number | null = null;
+    if (type === 'appointment' && requestedDoctor && requestedDoctor.toLowerCase() !== ANY_DOCTOR.toLowerCase()) {
+      const doctors = await doctorStore.list({ status: 'active' });
+      const doc = doctors.find((d: any) => d.name.toLowerCase() === requestedDoctor.toLowerCase());
+      if (!doc) {
+        errors.push('The selected doctor is not available. Please choose another doctor.');
+      } else {
+        doctorName = doc.name;
+        doctorId = Number(doc.id) || null;
+        const days: string[] = doc.availability || [];
+        if (DATE_RE.test(dateStr) && isClockSlot(appointmentTime) && days.length && !days.includes(weekdayOf(dateStr))) {
+          errors.push(`${doc.name} is available on ${days.join(', ')}. Please choose another date.`);
+        }
+      }
+    }
+
+    // Attachments: at most 5 safe URLs / data URLs.
+    let attachmentList: Array<{ name: string; url: string; size?: number; type?: string }> = [];
     if (body.attachments) {
       let list: unknown = body.attachments;
       if (typeof list === 'string') {
@@ -380,7 +374,7 @@ export const createAppointment = async (req: Request, res: Response): Promise<vo
       if (!Array.isArray(list) || list.length > 5) {
         errors.push('Invalid attachments (maximum 5 files).');
       } else {
-        const cleaned = list
+        attachmentList = list
           .filter((a: any) => a && isSafeAttachmentUrl(a.url))
           .map((a: any) => ({
             name: cleanStr(a.name, 150) || 'attachment',
@@ -388,8 +382,7 @@ export const createAppointment = async (req: Request, res: Response): Promise<vo
             size: Number(a.size) || undefined,
             type: cleanStr(a.type, 80) || undefined,
           }));
-        if (cleaned.length !== list.length) errors.push('Only images, PDF reports and videos can be attached.');
-        attachmentsStr = cleaned.length ? JSON.stringify(cleaned) : null;
+        if (attachmentList.length !== list.length) errors.push('Only images, PDF reports and videos can be attached.');
       }
     }
 
@@ -398,100 +391,65 @@ export const createAppointment = async (req: Request, res: Response): Promise<vo
       return;
     }
 
-    const appointmentDateObj = new Date(`${dateStr}T00:00:00.000Z`);
-
-    // Prevent double-booking of a concrete clock slot on the same day.
+    // Per-doctor double-booking protection.
     if (isClockSlot(appointmentTime)) {
-      const key = slotKey(appointmentTime);
-      let taken = loadAppointmentsFromDisk().some(
-        (a) => a.status !== 'cancelled' && a.appointmentDate?.startsWith(dateStr) && slotKey(a.appointmentTime || '') === key
-      );
-      if (!taken && isDbOnline()) {
-        try {
-          const existing = await prisma.appointment.findMany({
-            where: {
-              appointmentDate: appointmentDateObj,
-              status: { not: 'cancelled' },
-            },
-            select: { appointmentTime: true },
-          });
-          taken = existing.some((a) => slotKey(a.appointmentTime) === key);
-        } catch {
-          // DB check is best-effort; disk check above already ran.
-        }
-      }
-      if (taken) {
+      const { booked } = await computeBookedTimes(dateStr, doctorName);
+      if (booked.includes(slotKey(appointmentTime))) {
         res.status(409).json({
           success: false,
-          message: 'This time slot has just been booked. Please choose another time.',
+          message:
+            doctorName === ANY_DOCTOR
+              ? 'This time slot is fully booked. Please choose another time.'
+              : `${doctorName} is already booked at ${appointmentTime}. Please choose another time.`,
         });
         return;
       }
     }
 
-    const uniqueNumericId = Date.now();
-    const newAppointment: AppointmentItem = {
-      _id: 'bk_' + uniqueNumericId + crypto.randomBytes(2).toString('hex'),
-      id: uniqueNumericId,
+    // Move embedded files (data URLs) into the database media store.
+    for (const att of attachmentList) {
+      if (att.url.startsWith('data:')) {
+        try {
+          const media = await saveDataUrlToDb(att.url, att.name, 'attachment');
+          if (media) {
+            att.url = media.url;
+            att.size = media.size;
+          }
+        } catch (err) {
+          console.warn('[appointments] Could not move attachment to DB, keeping inline:', (err as Error).message);
+        }
+      }
+    }
+
+    const created = await appointmentStore.create({
       patientName,
       phone,
       email,
       serviceName,
+      doctorId,
       doctorName,
-      appointmentDate: appointmentDateObj.toISOString(),
+      appointmentDate: `${dateStr}T00:00:00.000Z`,
       appointmentTime,
       message,
-      status: 'pending',
+      type,
+      status: INITIAL_STATUS[type],
       adminNote: '',
-      attachments: attachmentsStr,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
+      attachments: attachmentList.length ? JSON.stringify(attachmentList) : null,
+    });
+    console.log(
+      type === 'consultation'
+        ? `[Consultation] Request #${created.id} from ${patientName}`
+        : `[Appointment] Booking #${created.id} for ${patientName} on ${dateStr} ${appointmentTime}`
+    );
 
-    // 1. Immediately persist to disk storage
-    const currentList = loadAppointmentsFromDisk();
-    saveAppointmentsToDisk([newAppointment, ...currentList]);
-    console.log(`[Appointment] Successfully saved booking for ${newAppointment.patientName} (${newAppointment.serviceName}) to disk storage`);
-
-    // 2. Also try Prisma database in background if available
-    if (isDbOnline()) {
-      try {
-        const dbAppointment = await prisma.appointment.create({
-          data: {
-            patientName: newAppointment.patientName,
-            phone: newAppointment.phone,
-            email: newAppointment.email,
-            serviceName: newAppointment.serviceName,
-            doctorName: newAppointment.doctorName,
-            appointmentDate: appointmentDateObj,
-            appointmentTime: newAppointment.appointmentTime,
-            message: newAppointment.message,
-            status: (newAppointment.status as any) || 'pending',
-            adminNote: newAppointment.adminNote,
-            attachments: attachmentsStr,
-          },
-        });
-        newAppointment.id = dbAppointment.id;
-      } catch (dbErr: any) {
-        console.warn('[Appointment] MySQL unavailable, saved safely to disk storage:', dbErr?.message || dbErr);
-      }
-    }
-
-    // 3. Send confirmation email asynchronously if configured
-    if (email) {
-      sendConfirmationEmail({
-        patientName,
-        email,
-        phone,
-        serviceName,
-        message,
-      }).catch((err) => console.error('Error sending confirmation email:', err));
-    }
+    sendConfirmationEmail({ patientName, email, phone, serviceName, message }).catch((err) =>
+      console.error('Error sending confirmation email:', err)
+    );
 
     res.status(201).json({
       success: true,
-      data: newAppointment,
-      message: 'Appointment booked successfully',
+      data: created,
+      message: type === 'consultation' ? 'Consultation request received' : 'Appointment booked successfully',
     });
   } catch (error) {
     console.error('createAppointment error:', error);
@@ -501,123 +459,166 @@ export const createAppointment = async (req: Request, res: Response): Promise<vo
 
 export const updateAppointment = async (req: Request, res: Response): Promise<void> => {
   try {
-    const rawId = req.params.id;
-    const numId = parseInt(rawId);
-
-    const list = loadAppointmentsFromDisk();
-    const index = list.findIndex(
-      (a) => a._id === rawId || String(a.id) === rawId || (!isNaN(numId) && a.id === numId)
-    );
-
-    const existing = index !== -1 ? list[index] : null;
-
-    const { status, attachments, appointmentDate } = req.body || {};
-    const adminNote = req.body?.adminNote !== undefined ? cleanStr(req.body.adminNote, 2000) : undefined;
-    const appointmentTime = req.body?.appointmentTime !== undefined ? cleanStr(req.body.appointmentTime, 40) : undefined;
-    const updateData: any = {};
-
-    if (status !== undefined && !VALID_STATUSES.includes(status)) {
-      res.status(400).json({ success: false, message: 'Invalid appointment status' });
-      return;
-    }
-    if (appointmentDate !== undefined && isNaN(new Date(appointmentDate).getTime())) {
-      res.status(400).json({ success: false, message: 'Invalid appointment date' });
+    const existing = await appointmentStore.get(req.params.id);
+    if (!existing) {
+      res.status(404).json({ success: false, message: 'Appointment not found' });
       return;
     }
 
-    if (existing) {
-      // Enforce sequential status order
-      if (status && status !== existing.status) {
-        const allowed = ALLOWED_STATUS_TRANSITIONS[existing.status] || [];
-        if (!allowed.includes(status)) {
-          res.status(400).json({
-            success: false,
-            message: `Invalid status order. Cannot jump from "${existing.status}" directly to "${status}". Allowed next steps: ${allowed.join(', ')}`,
-          });
-          return;
-        }
-        updateData.status = status;
-      }
-      if (appointmentDate !== undefined) updateData.appointmentDate = new Date(appointmentDate).toISOString();
-      if (appointmentTime !== undefined) updateData.appointmentTime = appointmentTime;
-      if (adminNote !== undefined) updateData.adminNote = adminNote;
-      if (attachments !== undefined) {
-        updateData.attachments = typeof attachments === 'object' ? JSON.stringify(attachments) : String(attachments);
-      }
-      updateData.updatedAt = new Date().toISOString();
+    const body = req.body || {};
+    const update: Record<string, any> = {};
 
-      const updated = { ...existing, ...updateData };
-      list[index] = updated;
-      saveAppointmentsToDisk(list);
-
-      // Try Prisma if DB is available
-      if (!isNaN(numId)) {
-        try {
-          await prisma.appointment.update({
-            where: { id: numId },
-            data: {
-              ...(updateData.status ? { status: updateData.status } : {}),
-              ...(updateData.appointmentDate ? { appointmentDate: new Date(updateData.appointmentDate) } : {}),
-              ...(updateData.appointmentTime ? { appointmentTime: updateData.appointmentTime } : {}),
-              ...(updateData.adminNote !== undefined ? { adminNote: updateData.adminNote } : {}),
-              ...(updateData.attachments !== undefined ? { attachments: updateData.attachments } : {}),
-            },
-          });
-        } catch {
-          // ignore DB offline
-        }
+    if (body.status !== undefined && body.status !== existing.status) {
+      if (!VALID_STATUSES.includes(body.status)) {
+        res.status(400).json({ success: false, message: 'Invalid appointment status' });
+        return;
       }
-
-      // Send status notification email to user if status changed or date rescheduled
-      if (((status && status !== existing.status) || appointmentDate || appointmentTime) && existing.email) {
-        sendStatusNotificationEmail({
-          patientName: existing.patientName,
-          email: existing.email,
-          phone: existing.phone,
-          serviceName: existing.serviceName || undefined,
-          doctorName: existing.doctorName || undefined,
-          appointmentDate: updateData.appointmentDate ? new Date(updateData.appointmentDate) : new Date(existing.appointmentDate),
-          appointmentTime: updateData.appointmentTime || existing.appointmentTime,
-          status: status || existing.status,
-          previousStatus: existing.status,
-          adminNote: adminNote || existing.adminNote || undefined,
-        }).catch((err) => console.error('Error sending status notification email:', err));
+      const flow = STATUS_FLOWS[existing.type];
+      if (!(body.status in flow)) {
+        res.status(400).json({
+          success: false,
+          message: `"${body.status}" is not a valid status for ${existing.type === 'consultation' ? 'an online consultation' : 'a clinic appointment'}.`,
+        });
+        return;
       }
+      if (body.status === 'booked_visit') {
+        res.status(400).json({ success: false, message: 'Use "Book Visit" to schedule the clinic appointment for this consultation.' });
+        return;
+      }
+      const allowed = flow[existing.status] || [];
+      if (!allowed.includes(body.status)) {
+        res.status(400).json({
+          success: false,
+          message: `Cannot change status from "${existing.status}" to "${body.status}". Allowed next steps: ${allowed.join(', ') || 'none'}`,
+        });
+        return;
+      }
+      update.status = body.status;
+    }
+    if (body.appointmentDate !== undefined) {
+      const d = new Date(body.appointmentDate);
+      if (isNaN(d.getTime())) {
+        res.status(400).json({ success: false, message: 'Invalid appointment date' });
+        return;
+      }
+      update.appointmentDate = `${d.toISOString().slice(0, 10)}T00:00:00.000Z`;
+    }
+    if (body.appointmentTime !== undefined) update.appointmentTime = cleanStr(body.appointmentTime, 40);
+    if (body.adminNote !== undefined) update.adminNote = cleanStr(body.adminNote, 2000);
+    if (body.attachments !== undefined) {
+      update.attachments = typeof body.attachments === 'string' ? body.attachments : JSON.stringify(body.attachments);
+    }
 
-      res.json({
-        success: true,
-        data: updated,
-        message: `Status successfully updated to "${status || updated.status}" and notification sent.`,
-      });
+    const updated = await appointmentStore.update(existing.id, update);
+    if (!updated) {
+      res.status(404).json({ success: false, message: 'Appointment not found' });
       return;
     }
 
-    res.status(404).json({ success: false, message: 'Appointment not found' });
+    const changedStatus = update.status && update.status !== existing.status;
+    if ((changedStatus || update.appointmentDate || update.appointmentTime) && existing.email) {
+      sendStatusNotificationEmail({
+        patientName: existing.patientName,
+        email: existing.email,
+        phone: existing.phone,
+        serviceName: existing.serviceName || undefined,
+        doctorName: existing.doctorName || undefined,
+        appointmentDate: new Date(updated.appointmentDate),
+        appointmentTime: updated.appointmentTime,
+        status: updated.status,
+        previousStatus: existing.status,
+        adminNote: updated.adminNote || undefined,
+      }).catch((err) => console.error('Error sending status notification email:', err));
+    }
+
+    res.json({ success: true, data: updated, message: `Appointment updated (status: ${updated.status}).` });
   } catch (error) {
     console.error('updateAppointment error:', error);
-    res.status(400).json({ success: false, message: 'Failed to update appointment' });
+    res.status(500).json({ success: false, message: 'Failed to update appointment' });
+  }
+};
+
+/**
+ * POST /appointments/:id/book-visit  (admin)
+ * Turns an online consultation (status "plan_sent") into a confirmed clinic appointment,
+ * links the two records, and moves the consultation to "booked_visit".
+ */
+export const bookVisitFromConsultation = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const consultation = await appointmentStore.get(req.params.id);
+    if (!consultation || consultation.type !== 'consultation') {
+      res.status(404).json({ success: false, message: 'Online consultation not found' });
+      return;
+    }
+    if (!(STATUS_FLOWS.consultation[consultation.status] || []).includes('booked_visit')) {
+      res.status(400).json({ success: false, message: 'Send the treatment plan first, then book the clinic visit.' });
+      return;
+    }
+
+    const body = req.body || {};
+    const dateStr = cleanStr(body.appointmentDate, 40).slice(0, 10);
+    const appointmentTime = cleanStr(body.appointmentTime, 40);
+    const serviceName = cleanStr(body.serviceName, 120) || consultation.serviceName || 'Dental Treatment';
+    const adminNote = cleanStr(body.adminNote, 2000);
+
+    if (!DATE_RE.test(dateStr) || dateStr < todayInIST()) {
+      res.status(400).json({ success: false, message: 'Please choose a visit date from today onwards.' });
+      return;
+    }
+    if (!isClockSlot(appointmentTime)) {
+      res.status(400).json({ success: false, message: 'Please choose a visit time.' });
+      return;
+    }
+    const { booked } = await computeBookedTimes(dateStr, ANY_DOCTOR);
+    if (booked.includes(slotKey(appointmentTime))) {
+      res.status(409).json({ success: false, message: `${appointmentTime} on ${dateStr} is fully booked. Please choose another time.` });
+      return;
+    }
+
+    const visit = await appointmentStore.create({
+      type: 'appointment',
+      patientName: consultation.patientName,
+      phone: consultation.phone,
+      email: consultation.email,
+      serviceName,
+      doctorName: ANY_DOCTOR,
+      appointmentDate: `${dateStr}T00:00:00.000Z`,
+      appointmentTime,
+      message: consultation.message ? `From online consultation #${consultation.id}: ${consultation.message}` : `From online consultation #${consultation.id}`,
+      status: 'confirmed',
+      adminNote,
+      attachments: consultation.attachments ?? null,
+    });
+    const updated = await appointmentStore.update(consultation.id, { status: 'booked_visit', linkedAppointmentId: visit.id });
+
+    if (consultation.email) {
+      sendStatusNotificationEmail({
+        patientName: consultation.patientName,
+        email: consultation.email,
+        phone: consultation.phone,
+        serviceName,
+        appointmentDate: new Date(visit.appointmentDate),
+        appointmentTime,
+        status: 'confirmed',
+        previousStatus: consultation.status,
+        adminNote: adminNote || undefined,
+      }).catch((err) => console.error('Error sending visit confirmation email:', err));
+    }
+
+    res.status(201).json({ success: true, data: { consultation: updated, appointment: visit }, message: 'Clinic visit booked and confirmed.' });
+  } catch (error) {
+    console.error('bookVisitFromConsultation error:', error);
+    res.status(500).json({ success: false, message: 'Failed to book the clinic visit' });
   }
 };
 
 export const deleteAppointment = async (req: Request, res: Response): Promise<void> => {
   try {
-    const rawId = req.params.id;
-    const numId = parseInt(rawId);
-
-    const list = loadAppointmentsFromDisk();
-    const updated = list.filter(
-      (a) => a._id !== rawId && String(a.id) !== rawId && (!isNaN(numId) ? a.id !== numId : true)
-    );
-    saveAppointmentsToDisk(updated);
-
-    if (!isNaN(numId)) {
-      try {
-        await prisma.appointment.delete({ where: { id: numId } });
-      } catch {
-        // ignore DB offline
-      }
+    const ok = await appointmentStore.remove(req.params.id);
+    if (!ok) {
+      res.status(404).json({ success: false, message: 'Appointment not found' });
+      return;
     }
-
     res.json({ success: true, message: 'Appointment deleted successfully' });
   } catch (error) {
     console.error('deleteAppointment error:', error);
@@ -625,44 +626,25 @@ export const deleteAppointment = async (req: Request, res: Response): Promise<vo
   }
 };
 
+/**
+ * GET /appointments/booked-slots?date=YYYY-MM-DD&doctorName=...
+ * Returns slots that can't be booked for that doctor, plus the doctor's working days.
+ */
 export const getBookedSlots = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { date } = req.query;
-    if (!date || typeof date !== 'string') {
-      res.status(400).json({ success: false, message: 'Date is required' });
+    const date = typeof req.query.date === 'string' ? req.query.date.slice(0, 10) : '';
+    if (!DATE_RE.test(date)) {
+      res.status(400).json({ success: false, message: 'Date is required (YYYY-MM-DD)' });
       return;
     }
+    const doctorName = typeof req.query.doctorName === 'string' ? cleanStr(req.query.doctorName, 120) : '';
+    const { booked, doctors } = await computeBookedTimes(date, doctorName || ANY_DOCTOR);
 
-    const dateStr = date.includes('T') ? date.split('T')[0] : date;
+    const doc = doctors.find((d: any) => d.name.toLowerCase() === doctorName.toLowerCase());
+    const availableDays: string[] = doc?.availability?.length ? doc.availability : WEEKDAYS.slice(1);
+    const worksThatDay = !doc || availableDays.includes(weekdayOf(date));
 
-    if (isDbOnline()) {
-      try {
-        const startDate = new Date(`${dateStr}T00:00:00.000Z`);
-        const endDate = new Date(`${dateStr}T23:59:59.999Z`);
-
-        const bookedAppointments = await prisma.appointment.findMany({
-          where: {
-            appointmentDate: { gte: startDate, lte: endDate },
-            status: { not: 'cancelled' },
-          },
-          select: { appointmentTime: true },
-        });
-
-        const bookedTimes = bookedAppointments.map((a) => a.appointmentTime).filter(Boolean);
-        res.json({ success: true, bookedTimes });
-        return;
-      } catch {
-        // Fallback to disk storage
-      }
-    }
-
-    const list = loadAppointmentsFromDisk();
-    const bookedTimes = list
-      .filter((a) => a.appointmentDate && a.appointmentDate.startsWith(dateStr) && a.status !== 'cancelled')
-      .map((a) => a.appointmentTime)
-      .filter(Boolean);
-
-    res.json({ success: true, bookedTimes });
+    res.json({ success: true, bookedTimes: booked, availableDays, worksThatDay });
   } catch (error) {
     console.error('getBookedSlots error:', error);
     res.status(500).json({ success: false, message: 'Failed to fetch booked slots' });

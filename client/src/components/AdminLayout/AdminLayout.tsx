@@ -1,12 +1,18 @@
 import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Calendar, MessageSquare, LogOut, Menu, X, ChevronRight } from 'lucide-react';
+import { LayoutDashboard, Calendar, MessageSquare, LogOut, Menu, X, ChevronRight, Users, Stethoscope, Star, HelpCircle } from 'lucide-react';
 import '../../styles/AdminLayout.css';
+import '../../styles/AdminUI.css';
 
+// Every admin page must be reachable from the sidebar (Doctors/Services/Testimonials/FAQs were missing).
 const NAV_ITEMS = [
   { label: 'Dashboard Overview', path: '/admin/dashboard', icon: <LayoutDashboard size={18} /> },
   { label: 'Bookings & Appointments', path: '/admin/appointments', icon: <Calendar size={18} /> },
   { label: 'Patient Feedback', path: '/admin/feedback', icon: <MessageSquare size={18} /> },
+  { label: 'Doctors', path: '/admin/doctors', icon: <Users size={18} /> },
+  { label: 'Services', path: '/admin/services', icon: <Stethoscope size={18} /> },
+  { label: 'Testimonials', path: '/admin/testimonials', icon: <Star size={18} /> },
+  { label: 'FAQs', path: '/admin/faqs', icon: <HelpCircle size={18} /> },
 ];
 
 interface Props { children: React.ReactNode }
@@ -15,7 +21,7 @@ const AdminLayout: React.FC<Props> = ({ children }) => {
   const location = useLocation();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const user = JSON.parse(localStorage.getItem('kayal_admin_user') || '{}');
+  const user = (() => { try { return JSON.parse(localStorage.getItem('kayal_admin_user') || '{}'); } catch { return {}; } })();
 
   const handleLogout = () => {
     localStorage.removeItem('kayal_admin_token');
@@ -56,7 +62,7 @@ const AdminLayout: React.FC<Props> = ({ children }) => {
               <div style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.5)' }}>{user.role || 'admin'}</div>
             </div>
           </div>
-          <button className="admin-sidebar__logout" onClick={handleLogout}>
+          <button className="admin-sidebar__logout" onClick={handleLogout} aria-label="Log out" title="Log out">
             <LogOut size={16} />
           </button>
         </div>
@@ -68,7 +74,12 @@ const AdminLayout: React.FC<Props> = ({ children }) => {
       {/* Main Content */}
       <div className="admin-main">
         <header className="admin-header">
-          <button className="admin-header__menu" onClick={() => setSidebarOpen(!sidebarOpen)}>
+          <button
+            className="admin-header__menu"
+            onClick={() => setSidebarOpen(!sidebarOpen)}
+            aria-label={sidebarOpen ? 'Close menu' : 'Open menu'}
+            aria-expanded={sidebarOpen}
+          >
             {sidebarOpen ? <X size={20} /> : <Menu size={20} />}
           </button>
           <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>

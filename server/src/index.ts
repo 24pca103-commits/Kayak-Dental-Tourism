@@ -11,6 +11,7 @@ import appointmentRoutes from './routes/appointments';
 import testimonialRoutes from './routes/testimonials';
 import faqRoutes from './routes/faqs';
 import feedbackRoutes from './routes/feedback';
+import mediaRoutes from './routes/media';
 
 import { seedInitialData } from './seed';
 import { securityHeaders, rateLimit } from './middleware/security';
@@ -23,43 +24,47 @@ app.disable('x-powered-by');
 app.set('trust proxy', 1);
 const PORT = process.env.PORT || 5000;
 
-// Check if MySQL port 3306 is active before attempting Prisma connect
-const checkMySqlConnection = (): Promise<boolean> => {
+// Quick TCP probe of the DATABASE_URL host so startup doesn't hang when the DB is down.
+const probeDatabase = (): Promise<boolean> => {
+  let host = '127.0.0.1';
+  let port = 3306;
+  try {
+    const u = new URL(process.env.DATABASE_URL || '');
+    host = u.hostname || host;
+    port = Number(u.port) || port;
+  } catch {
+    return Promise.resolve(false);
+  }
   return new Promise((resolve) => {
     const socket = new net.Socket();
-    socket.setTimeout(400);
-    socket.on('connect', () => {
+    const done = (ok: boolean) => {
       socket.destroy();
-      resolve(true);
-    });
-    socket.on('error', () => {
-      socket.destroy();
-      resolve(false);
-    });
-    socket.on('timeout', () => {
-      socket.destroy();
-      resolve(false);
-    });
-    socket.connect(3306, '127.0.0.1');
+      resolve(ok);
+    };
+    socket.setTimeout(3000);
+    socket.once('connect', () => done(true));
+    socket.once('error', () => done(false));
+    socket.once('timeout', () => done(false));
+    socket.connect(port, host);
   });
 };
 
-checkMySqlConnection().then(async (isAlive) => {
-  if (isAlive) {
+(async () => {
+  if (process.env.DATABASE_URL && (await probeDatabase())) {
     try {
       await prisma.$connect();
-      console.log('✅ MySQL connected successfully via Prisma');
+      await prisma.$queryRaw`SELECT 1`;
       setDbConnected(true);
+      console.log('✅ Database connected — MariaDB/MySQL is the source of truth');
       await seedInitialData();
-    } catch {
-      setDbConnected(false);
-      console.log('💾 Storage: Resilient Disk Storage Active (Appointments, Feedbacks, Doctors & Services)');
+      return;
+    } catch (err) {
+      console.warn('⚠️  Database reachable but connection failed:', (err as Error).message.split('\n')[0]);
     }
-  } else {
-    setDbConnected(false);
-    console.log('💾 Storage: Resilient Disk Storage Active (Appointments, Feedbacks, Doctors & Services)');
   }
-});
+  setDbConnected(false);
+  console.log('💾 Database offline — using JSON file storage in /data');
+})();
 
 // ── CORS ──────────────────────────────────────────────
 // Auth uses Bearer tokens (not cookies), so credentials are never needed.
@@ -149,6 +154,9 @@ app.use('/testimonials', testimonialRoutes);
 
 app.use('/api/faqs', faqRoutes);
 app.use('/faqs', faqRoutes);
+
+app.use('/api/media', mediaRoutes);
+app.use('/media', mediaRoutes);
 
 app.use('/api/feedback', feedbackRoutes);
 app.use('/feedback', feedbackRoutes);

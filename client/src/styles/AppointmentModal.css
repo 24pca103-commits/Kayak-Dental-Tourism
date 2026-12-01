@@ -16,25 +16,23 @@
   border-radius: var(--radius-xl);
   width: 100%;
   max-width: 680px;
-  max-height: 95vh;
+  max-height: 95dvh;
   overflow-y: auto;
-  scrollbar-width: none; /* Hide scrollbar on Firefox */
-  -ms-overflow-style: none; /* Hide scrollbar on IE/Edge */
+  /* No visible vertical scrollbar: the form is compact enough to fit;
+     on very short screens it can still be scrolled by touch/wheel. */
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   box-shadow: var(--shadow-xl);
   animation: fadeInUp 0.3s ease;
 }
-
-.appointment-modal::-webkit-scrollbar {
-  display: none; /* Hide scrollbar on Chrome, Safari, Opera */
-  width: 0;
-  height: 0;
-}
+.appointment-modal::-webkit-scrollbar { display: none; width: 0; height: 0; }
 
 .appointment-modal__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 1.25rem 1.75rem 0.85rem;
+  gap: 1rem;
+  padding: 1.15rem 1.75rem 0.85rem;
   border-bottom: 1px solid var(--gray-100);
   position: sticky;
   top: 0;
@@ -42,19 +40,8 @@
   z-index: 1;
 }
 
-.appointment-modal__title {
-  font-size: 1.25rem;
-  font-weight: 800;
-  color: #451271;
-  margin: 0;
-}
-
-.appointment-modal__subtitle {
-  font-size: 0.8rem;
-  color: var(--gray-500);
-  margin-top: 0.15rem;
-  margin-bottom: 0;
-}
+.appointment-modal__title { font-size: 1.25rem; font-weight: 800; color: #451271; margin: 0; }
+.appointment-modal__subtitle { font-size: 0.8rem; color: var(--gray-500); margin: 0.15rem 0 0; }
 
 .appointment-modal__close {
   width: 36px;
@@ -70,132 +57,157 @@
   transition: var(--transition);
   flex-shrink: 0;
 }
+.appointment-modal__close svg { color: #ffffff !important; stroke: #ffffff !important; }
+.appointment-modal__close:hover { background: #451271; transform: scale(1.05); }
+.appointment-modal__close:hover svg { color: #24E0E1 !important; stroke: #24E0E1 !important; }
+.appointment-modal__close:focus-visible { outline: 3px solid #24E0E1; outline-offset: 2px; }
 
-.appointment-modal__close svg {
-  color: #ffffff !important;
-  stroke: #ffffff !important;
-}
+.appointment-modal__form { padding: 1.1rem 1.75rem 1.25rem; }
 
-.appointment-modal__close:hover {
-  background: #451271;
-  color: #24E0E1;
-  transform: scale(1.05);
-}
-
-.appointment-modal__close:hover svg {
-  color: #24E0E1 !important;
-  stroke: #24E0E1 !important;
-}
-
-.appointment-modal__form {
-  padding: 1.15rem 1.75rem 1.4rem;
-}
-
+/* ── Two-column grid; every field the same height so rows line up ── */
 .appt-form__grid {
+  --appt-field-h: 42px;
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.85rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem 1rem;
+  align-items: start;
 }
+.appt-form__full { grid-column: 1 / -1; }
 
-.appt-form__grid .form-group {
-  margin-bottom: 0 !important;
-}
+.appt-form__grid .form-group { margin-bottom: 0 !important; display: flex; flex-direction: column; min-width: 0; }
 
 .appt-form__grid .form-label {
-  margin-bottom: 0.25rem !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-bottom: 0.3rem !important;
   font-size: 0.82rem !important;
   font-weight: 600;
+  line-height: 1.2;
 }
+.appt-form__grid .form-label svg { color: #451271; flex-shrink: 0; }
 
 .appt-form__grid .form-input {
-  padding: 0.5rem 0.75rem !important;
+  width: 100%;
+  height: var(--appt-field-h);
+  padding: 0 0.75rem !important;
   font-size: 0.88rem !important;
   border-radius: var(--radius-md) !important;
+  box-sizing: border-box;
+  background-color: #ffffff;
 }
-
-.appt-form__time-group {
-  grid-column: 1 / -1;
+.appt-form__grid select.form-input { cursor: pointer; padding-right: 0.5rem !important; }
+.appt-form__grid textarea.form-input {
+  height: auto;
+  min-height: 64px;
+  padding: 0.55rem 0.75rem !important;
+  resize: none;
+  line-height: 1.45;
 }
+.appt-form__grid .form-error { margin-top: 0.25rem; font-size: 0.76rem; line-height: 1.3; }
 
-.appt-form__full {
-  grid-column: 1 / -1;
-}
+/* Phone: country code + number in one aligned row */
+.appt-phone { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 0.5rem; }
+.appt-form__grid .appt-phone__code { padding: 0 0.35rem !important; font-size: 0.84rem !important; }
 
-.appt-form__time-grid {
+/* ── Merged "Preferred Date & Time" field: one box, two halves ── */
+.appt-datetime {
+  position: relative;
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 0.5rem;
-  margin-top: 0.4rem;
-}
-
-.appt-form__time-btn {
-  padding: 0.4rem 0.25rem;
-  border-radius: 6px;
+  grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);
+  align-items: center;
+  height: var(--appt-field-h);
   border: 1.5px solid var(--gray-200);
-  background: none;
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: var(--gray-600);
-  cursor: pointer;
-  transition: var(--transition);
-  white-space: nowrap;
+  border-radius: var(--radius-md);
+  background: #ffffff;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.appt-datetime:focus-within { border-color: #451271; box-shadow: 0 0 0 3px rgba(69, 18, 113, 0.12); }
+.appt-datetime.error { border-color: #ef4444; }
+
+.appt-datetime__date,
+.appt-datetime__time {
+  height: 100%;
+  width: 100%;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  padding: 0 0.75rem;
+  font: inherit;
+  font-size: 0.88rem;
+  color: var(--gray-800, #1f2937);
+  outline: none;
+  box-sizing: border-box;
+}
+.appt-datetime__date { border-radius: var(--radius-md) 0 0 var(--radius-md); }
+.appt-datetime__time { cursor: pointer; border-radius: 0 var(--radius-md) var(--radius-md) 0; }
+.appt-datetime__time:disabled { cursor: not-allowed; color: var(--gray-400, #9ca3af); }
+.appt-datetime__divider { width: 1px; height: 60%; background: var(--gray-200); }
+.appt-datetime__spinner { position: absolute; right: 2rem; color: #451271; pointer-events: none; }
+
+/* ── Submit, alerts ── */
+.appt-alert {
+  margin-top: 0.85rem;
+  padding: 0.7rem 0.9rem;
+  border-radius: 10px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 0.85rem;
+  line-height: 1.45;
 }
 
-.appt-form__time-btn:hover {
-  border-color: #451271;
-  color: #451271;
-  background: rgba(69,18,113,0.06);
+.appt-submit {
+  margin-top: 1rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  color: #ffffff;
 }
+.appt-submit svg { color: #ffffff !important; stroke: #ffffff !important; }
+.appt-submit:disabled { opacity: 0.75; cursor: progress; }
 
-.appt-form__time-btn--active {
-  background: #451271;
-  border-color: #451271;
-  color: white;
-}
+.appt-privacy { margin: 0.55rem 0 0; text-align: center; font-size: 0.74rem; color: var(--gray-500); }
+.appt-privacy a { color: #451271; font-weight: 600; }
 
+.spin { animation: appt-spin 0.9s linear infinite; }
+@keyframes appt-spin { to { transform: rotate(360deg); } }
+
+/* ── Success state ── */
 .appointment-modal__success {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 3rem 2rem;
+  padding: 2.75rem 2rem;
   gap: 1rem;
 }
-
 .appointment-modal__success-icon {
   width: 80px;
   height: 80px;
-  background: linear-gradient(135deg, rgba(69,18,113,0.1), rgba(36,224,225,0.15));
+  background: linear-gradient(135deg, rgba(69, 18, 113, 0.1), rgba(36, 224, 225, 0.15));
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
   color: #24E0E1;
-  margin-bottom: 0.5rem;
 }
+.appointment-modal__success h3 { font-size: 1.4rem; font-weight: 800; color: #451271; margin: 0; }
+.appointment-modal__success p { color: var(--gray-600); line-height: 1.7; max-width: 420px; margin: 0; }
 
-.appointment-modal__success h3 {
-  font-size: 1.4rem;
-  font-weight: 800;
-  color: #451271;
-}
-
-.appointment-modal__success p {
-  color: var(--gray-600);
-  line-height: 1.7;
-  max-width: 400px;
-}
-
+/* ── Phones ── */
 @media (max-width: 600px) {
+  .modal-overlay { padding: 0.75rem; }
   .appointment-modal { border-radius: var(--radius-lg); }
-  .appointment-modal__header { padding: 1.5rem 1.25rem 1rem; }
-  .appointment-modal__form { padding: 1rem 1.25rem 1.5rem; }
-  .appt-form__grid { grid-template-columns: 1fr; }
-  .appt-form__time-grid { grid-template-columns: repeat(3, 1fr); }
-}
-
-.appointment-modal__form button[type="submit"] svg {
-  color: #ffffff !important;
-  stroke: #ffffff !important;
+  .appointment-modal__header { padding: 1rem 1.1rem 0.75rem; }
+  .appointment-modal__title { font-size: 1.1rem; }
+  .appointment-modal__form { padding: 0.9rem 1.1rem 1.1rem; }
+  .appt-form__grid { grid-template-columns: minmax(0, 1fr); gap: 0.7rem; }
+  /* 16px stops iOS Safari from zooming into fields on focus */
+  .appt-form__grid .form-input,
+  .appt-datetime__date,
+  .appt-datetime__time { font-size: 16px !important; }
+  .appt-datetime__date, .appt-datetime__time { padding: 0 0.55rem; }
 }

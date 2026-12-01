@@ -1,9 +1,8 @@
 import { Request, Response } from 'express';
-import path from 'path';
-import fs from 'fs';
-import prisma, { isDbOnline } from '../config/prisma';
+import { createStore, compact, toArray } from '../store';
+import { persistUpload } from '../services/uploads';
+import { cleanStr } from '../middleware/security';
 
-const DOCTORS_DATA_FILE = path.join(__dirname, '../../data/doctors.json');
 
 const INITIAL_DOCTORS = [
   {
@@ -60,272 +59,143 @@ const INITIAL_DOCTORS = [
   },
 ];
 
-function loadDoctorsFromDisk(): any[] {
-  try {
-    if (fs.existsSync(DOCTORS_DATA_FILE)) {
-      const raw = fs.readFileSync(DOCTORS_DATA_FILE, 'utf-8');
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
-      }
-    }
-    fs.mkdirSync(path.dirname(DOCTORS_DATA_FILE), { recursive: true });
-    fs.writeFileSync(DOCTORS_DATA_FILE, JSON.stringify(INITIAL_DOCTORS, null, 2), 'utf-8');
-    return INITIAL_DOCTORS;
-  } catch (err) {
-    console.error('Error reading doctors.json:', err);
-    return INITIAL_DOCTORS;
-  }
-}
+const DEFAULT_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-function saveDoctorsToDisk(list: any[]) {
-  try {
-    fs.mkdirSync(path.dirname(DOCTORS_DATA_FILE), { recursive: true });
-    fs.writeFileSync(DOCTORS_DATA_FILE, JSON.stringify(list, null, 2), 'utf-8');
-  } catch (err) {
-    console.error('Error writing doctors.json:', err);
-  }
-}
+const formatDoctor = (d: any) => ({
+  ...d,
+  _id: String(d.id),
+  experience: Number(d.experience) || 0,
+  availability: toArray(d.availability).filter((x) => WEEKDAYS.includes(x)),
+  status: d.status === 'inactive' ? 'inactive' : 'active',
+});
 
-const formatDoctor = (d: any) => {
-  let availability = d.availability;
-  if (typeof availability === 'string') {
-    try {
-      availability = JSON.parse(availability);
-    } catch {
-      availability = [availability];
-    }
+export const doctorStore = createStore({
+  model: 'doctor',
+  file: 'doctors.json',
+  seed: INITIAL_DOCTORS,
+  orderBy: { createdAt: 'asc' },
+  sort: (a, b) => (Number(a.id) || 0) - (Number(b.id) || 0),
+  format: formatDoctor,
+  toDb: (d) =>
+    compact({
+      name: d.name,
+      qualification: d.qualification,
+      specialization: d.specialization,
+      experience: d.experience,
+      image: d.image,
+      description: d.description,
+      availability: d.availability !== undefined ? JSON.stringify(toArray(d.availability)) : undefined,
+      status: d.status,
+    }),
+});
+
+/** Read and validate doctor fields from a (multipart) request body. */
+const readDoctorBody = (body: any, partial: boolean) => {
+  const data: Record<string, any> = {};
+  const errors: string[] = [];
+  const has = (k: string) => body[k] !== undefined;
+
+  if (!partial || has('name')) {
+    data.name = cleanStr(body.name, 100);
+    if (data.name.length < 2) errors.push('Doctor name is required.');
   }
-  return {
-    ...d,
-    id: d.id,
-    _id: String(d.id),
-    availability: Array.isArray(availability) ? availability : [],
-  };
+  if (!partial || has('qualification')) data.qualification = cleanStr(body.qualification, 150);
+  if (!partial || has('specialization')) data.specialization = cleanStr(body.specialization, 150);
+  if (!partial || has('description')) data.description = cleanStr(body.description, 3000);
+  if (!partial || has('experience')) {
+    const exp = parseInt(body.experience ?? '0', 10);
+    if (isNaN(exp) || exp < 0 || exp > 70) errors.push('Experience must be between 0 and 70 years.');
+    data.experience = isNaN(exp) ? 0 : exp;
+  }
+  if (!partial || has('availability')) {
+    const days = toArray(body.availability).filter((d) => WEEKDAYS.includes(d));
+    data.availability = days.length ? days : DEFAULT_DAYS;
+  }
+  if (!partial || has('status')) data.status = body.status === 'inactive' ? 'inactive' : 'active';
+  if (has('image') && typeof body.image === 'string') data.image = cleanStr(body.image, 2048);
+  return { data, errors };
 };
 
+const fail = (res: Response, err: unknown, msg = 'Server error') => {
+  console.error('[doctors]', err);
+  res.status(500).json({ success: false, message: msg });
+};
+
+/** Public: active doctors only. */
 export const getDoctors = async (_req: Request, res: Response): Promise<void> => {
-  if (!isDbOnline()) {
-    const list = loadDoctorsFromDisk().filter((d) => d.status === 'active');
-    res.json({ success: true, data: list.map(formatDoctor) });
-    return;
-  }
-
   try {
-    const doctors = await prisma.doctor.findMany({
-      where: { status: 'active' },
-      orderBy: { createdAt: 'desc' },
-    });
-    res.json({ success: true, data: doctors.map(formatDoctor) });
-  } catch (error: any) {
-    const list = loadDoctorsFromDisk().filter((d) => d.status === 'active');
-    res.json({ success: true, data: list.map(formatDoctor) });
+    res.json({ success: true, data: await doctorStore.list({ status: 'active' }) });
+  } catch (err) {
+    fail(res, err);
   }
 };
 
+/** Admin: all doctors including inactive. */
 export const getAllDoctors = async (_req: Request, res: Response): Promise<void> => {
-  if (!isDbOnline()) {
-    const list = loadDoctorsFromDisk();
-    res.json({ success: true, data: list.map(formatDoctor) });
-    return;
-  }
-
   try {
-    const doctors = await prisma.doctor.findMany({
-      orderBy: { createdAt: 'desc' },
-    });
-    res.json({ success: true, data: doctors.map(formatDoctor) });
-  } catch (error: any) {
-    const list = loadDoctorsFromDisk();
-    res.json({ success: true, data: list.map(formatDoctor) });
+    res.json({ success: true, data: await doctorStore.list() });
+  } catch (err) {
+    fail(res, err);
   }
 };
 
 export const getDoctorById = async (req: Request, res: Response): Promise<void> => {
-  const rawId = req.params.id;
-  const id = parseInt(rawId);
-
-  if (isNaN(id) && !rawId) {
-    res.status(400).json({ success: false, message: 'Invalid doctor ID' });
-    return;
-  }
-
-  if (!isDbOnline()) {
-    const list = loadDoctorsFromDisk();
-    const doc = list.find((d) => d._id === rawId || d.id === id);
-    if (!doc) {
-      res.status(404).json({ success: false, message: 'Doctor not found' });
-      return;
-    }
-    res.json({ success: true, data: formatDoctor(doc) });
-    return;
-  }
-
   try {
-    const doctor = await prisma.doctor.findUnique({
-      where: { id },
-    });
-    if (!doctor) {
+    const doc = await doctorStore.get(req.params.id);
+    if (!doc || doc.status !== 'active') {
       res.status(404).json({ success: false, message: 'Doctor not found' });
       return;
     }
-    res.json({ success: true, data: formatDoctor(doctor) });
-  } catch (error: any) {
-    const list = loadDoctorsFromDisk();
-    const doc = list.find((d) => d._id === rawId || d.id === id);
-    if (doc) {
-      res.json({ success: true, data: formatDoctor(doc) });
-      return;
-    }
-    res.status(404).json({ success: false, message: 'Doctor not found' });
+    res.json({ success: true, data: doc });
+  } catch (err) {
+    fail(res, err);
   }
 };
 
 export const createDoctor = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { name, qualification, specialization, experience, description, availability, status } = req.body;
-    let availabilityArr: string[] = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-    if (Array.isArray(availability)) {
-      availabilityArr = availability;
-    } else if (typeof availability === 'string') {
-      try {
-        const p = JSON.parse(availability);
-        availabilityArr = Array.isArray(p) ? p : [availability];
-      } catch {
-        availabilityArr = [availability];
-      }
+    const { data, errors } = readDoctorBody(req.body || {}, false);
+    if (errors.length) {
+      res.status(400).json({ success: false, message: errors[0], errors });
+      return;
     }
-
-    const newId = Date.now();
-    const newDoc = {
-      id: newId,
-      _id: String(newId),
-      name: String(name || '').trim(),
-      qualification: String(qualification || '').trim(),
-      specialization: String(specialization || '').trim(),
-      experience: parseInt(experience || '0'),
-      image: req.file ? `/uploads/${req.file.filename}` : req.body.image || '',
-      description: String(description || '').trim(),
-      availability: availabilityArr,
-      status: status === 'inactive' ? 'inactive' : 'active',
-      createdAt: new Date().toISOString(),
-    };
-
-    const list = loadDoctorsFromDisk();
-    saveDoctorsToDisk([newDoc, ...list]);
-
-    if (isDbOnline()) {
-      try {
-        const dbDoc = await prisma.doctor.create({
-          data: {
-            name: newDoc.name,
-            qualification: newDoc.qualification,
-            specialization: newDoc.specialization,
-            experience: newDoc.experience,
-            image: newDoc.image,
-            description: newDoc.description,
-            availability: JSON.stringify(availabilityArr),
-            status: newDoc.status as any,
-          },
-        });
-        newDoc.id = dbDoc.id;
-        newDoc._id = String(dbDoc.id);
-      } catch {
-        // ignore DB offline
-      }
-    }
-
-    res.status(201).json({ success: true, data: formatDoctor(newDoc) });
-  } catch (error: any) {
-    console.error('createDoctor error:', error);
-    res.status(400).json({ success: false, message: 'Failed to create doctor' });
-    console.error('[Controller error]', error);
+    if (req.file) data.image = await persistUpload(req.file);
+    data.image = data.image || '';
+    res.status(201).json({ success: true, data: await doctorStore.create(data) });
+  } catch (err) {
+    fail(res, err, 'Failed to create doctor');
   }
 };
 
 export const updateDoctor = async (req: Request, res: Response): Promise<void> => {
   try {
-    const rawId = req.params.id;
-    const id = parseInt(rawId);
-
-    const list = loadDoctorsFromDisk();
-    const index = list.findIndex((d) => d._id === rawId || d.id === id);
-
-    if (index === -1) {
+    const { data, errors } = readDoctorBody(req.body || {}, true);
+    if (errors.length) {
+      res.status(400).json({ success: false, message: errors[0], errors });
+      return;
+    }
+    if (req.file) data.image = await persistUpload(req.file);
+    const updated = await doctorStore.update(req.params.id, data);
+    if (!updated) {
       res.status(404).json({ success: false, message: 'Doctor not found' });
       return;
     }
-
-    const existing = list[index];
-    const updateData: any = {};
-    if (req.body.name !== undefined) updateData.name = String(req.body.name).trim();
-    if (req.body.qualification !== undefined) updateData.qualification = String(req.body.qualification).trim();
-    if (req.body.specialization !== undefined) updateData.specialization = String(req.body.specialization).trim();
-    if (req.body.experience !== undefined) updateData.experience = parseInt(req.body.experience);
-    if (req.body.description !== undefined) updateData.description = String(req.body.description).trim();
-    if (req.body.status !== undefined) updateData.status = req.body.status === 'inactive' ? 'inactive' : 'active';
-    if (req.file) updateData.image = `/uploads/${req.file.filename}`;
-    else if (req.body.image !== undefined) updateData.image = req.body.image;
-
-    if (req.body.availability !== undefined) {
-      if (Array.isArray(req.body.availability)) {
-        updateData.availability = req.body.availability;
-      } else if (typeof req.body.availability === 'string') {
-        try {
-          updateData.availability = JSON.parse(req.body.availability);
-        } catch {
-          updateData.availability = [req.body.availability];
-        }
-      }
-    }
-
-    const updated = { ...existing, ...updateData };
-    list[index] = updated;
-    saveDoctorsToDisk(list);
-
-    if (isDbOnline() && !isNaN(id)) {
-      try {
-        await prisma.doctor.update({
-          where: { id },
-          data: {
-            ...updateData,
-            availability: updateData.availability ? JSON.stringify(updateData.availability) : undefined,
-          },
-        });
-      } catch {
-        // ignore
-      }
-    }
-
-    res.json({ success: true, data: formatDoctor(updated) });
-  } catch (error: any) {
-    console.error('updateDoctor error:', error);
-    res.status(400).json({ success: false, message: 'Failed to update doctor' });
-    console.error('[Controller error]', error);
+    res.json({ success: true, data: updated });
+  } catch (err) {
+    fail(res, err, 'Failed to update doctor');
   }
 };
 
 export const deleteDoctor = async (req: Request, res: Response): Promise<void> => {
   try {
-    const rawId = req.params.id;
-    const id = parseInt(rawId);
-
-    const list = loadDoctorsFromDisk();
-    const updated = list.filter((d) => d._id !== rawId && d.id !== id);
-    saveDoctorsToDisk(updated);
-
-    if (isDbOnline() && !isNaN(id)) {
-      try {
-        await prisma.doctor.delete({ where: { id } });
-      } catch {
-        // ignore
-      }
+    const ok = await doctorStore.remove(req.params.id);
+    if (!ok) {
+      res.status(404).json({ success: false, message: 'Doctor not found' });
+      return;
     }
-
     res.json({ success: true, message: 'Doctor deleted' });
-  } catch (error: any) {
-    console.error('deleteDoctor error:', error);
-    res.status(500).json({ success: false, message: 'Server error' });
-    console.error('[Controller error]', error);
+  } catch (err) {
+    fail(res, err);
   }
 };

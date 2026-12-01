@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Trash2, Edit2, X, Star, Video } from 'lucide-react';
+import toast from 'react-hot-toast';
 import AdminLayout from '../../components/AdminLayout/AdminLayout';
+import { AdminPageHeader, StatusToggle } from '../../components/AdminLayout/AdminUI';
+import { apiError } from '../../utils/apiError';
 import { testimonialsAPI } from '../../services/api';
 import type { Testimonial } from '../../types';
 import {
@@ -43,18 +46,7 @@ const AdminTestimonials: React.FC = () => {
   useEffect(() => {
     document.title = 'Testimonials | KAYAL Admin';
     fetchData();
-
-    window.addEventListener('storage', fetchVideoTestimonials);
-    let bc: BroadcastChannel | null = null;
-    try {
-      bc = new BroadcastChannel('kayal_live_sync');
-      bc.onmessage = () => fetchVideoTestimonials();
-    } catch {}
-
-    return () => {
-      window.removeEventListener('storage', fetchVideoTestimonials);
-      if (bc) bc.close();
-    };
+    // Auto-refresh removed on request: data reloads via the Refresh button or page reload.
   }, []);
 
   const handleUnpublishVideo = (item: VideoCardItem) => {
@@ -86,21 +78,55 @@ const AdminTestimonials: React.FC = () => {
     fetchData();
   };
 
+  const [busyId, setBusyId] = useState<string | null>(null);
   const toggleStatus = async (t: Testimonial) => {
-    const fd = new FormData();
-    fd.append('status', t.status === 'active' ? 'inactive' : 'active');
-    await testimonialsAPI.update(t._id, fd).catch(() => {});
-    fetchData();
+    const status = t.status === 'active' ? 'inactive' : 'active';
+    setBusyId(t._id);
+    setItems(list => list.map(x => (x._id === t._id ? { ...x, status } : x)));
+    try {
+      const fd = new FormData();
+      fd.append('status', status);
+      await testimonialsAPI.update(t._id, fd);
+      toast.success(status === 'active' ? 'Review is now shown on the website' : 'Review hidden from the website');
+    } catch (err) {
+      setItems(list => list.map(x => (x._id === t._id ? { ...x, status: t.status } : x)));
+      toast.error(apiError(err, 'Could not change status'));
+    } finally {
+      setBusyId(null);
+    }
   };
 
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const refresh = async () => {
+    setRefreshing(true);
+    try {
+      const r = await testimonialsAPI.getAllAdmin();
+      setItems(Array.isArray(r.data?.data) ? r.data.data : []);
+      await fetchVideoTestimonials();
+      setLastUpdated(new Date());
+    } catch (err) {
+      toast.error(apiError(err, 'Could not load testimonials'));
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   return (
     <AdminLayout>
       <div>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.5rem' }}>
-          <div><h1 style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--gray-800)' }}>Testimonials</h1><p style={{ color: 'var(--gray-500)', fontSize: '0.875rem' }}>{items.length} testimonials</p></div>
-          <button className="btn btn-purple" onClick={openCreate}><Plus size={16} />Add Testimonial</button>
-        </div>
+        <AdminPageHeader
+          title="Testimonials"
+          subtitle={`${items.length} reviews · ${items.filter(t => t.status === 'active').length} shown on the website`}
+          onRefresh={refresh}
+          refreshing={refreshing}
+          lastUpdated={lastUpdated}
+          actions={
+            <button type="button" className="admin-btn admin-btn--primary" onClick={openCreate}>
+              <Plus size={16} /> Add Testimonial
+            </button>
+          }
+        />
 
         {/* Published Video Testimonials Section */}
         {videoTestimonials.length > 0 && (
@@ -185,7 +211,7 @@ const AdminTestimonials: React.FC = () => {
                 <div style={{ display: 'flex', gap: '0.2rem' }}>
                   {Array.from({ length: t.rating }).map((_, i) => <Star key={i} size={14} fill="#fbbf24" color="#fbbf24" />)}
                 </div>
-                <span className={`badge ${t.status === 'active' ? 'status-confirmed' : 'status-cancelled'}`} style={{ fontSize: '0.7rem', cursor: 'pointer' }} onClick={() => toggleStatus(t)}>{t.status}</span>
+                <StatusToggle active={t.status === 'active'} busy={busyId === t._id} label={`Review by ${t.patientName}`} onChange={() => toggleStatus(t)} />
               </div>
               <p style={{ fontSize: '0.85rem', color: 'var(--gray-600)', lineHeight: 1.7, marginBottom: '1rem', display: '-webkit-box', WebkitLineClamp: 4, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>"{t.review}"</p>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>

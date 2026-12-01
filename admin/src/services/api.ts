@@ -58,6 +58,9 @@ export const appointmentsAPI = {
   update: (id: string, data: Record<string, unknown>) =>
     api.put(`/appointments/${id}`, data),
   delete: (id: string) => api.delete(`/appointments/${id}`),
+  /** Turn an online consultation into a confirmed clinic appointment. */
+  bookVisit: (id: string, data: { appointmentDate: string; appointmentTime: string; serviceName?: string; adminNote?: string }) =>
+    api.post(`/appointments/${id}/book-visit`, data),
   getStats: () => api.get('/appointments/stats'),
 };
 
@@ -80,3 +83,11 @@ export const feedbackAPI = {
 
 export default api;
 
+
+/** Turn a server-relative file link (/api/media/…, /uploads/…) into a full URL on the API host. */
+export const assetUrl = (url?: string): string => {
+  if (!url) return '';
+  if (/^(https?:|data:|blob:)/.test(url)) return url;
+  const base = String(api.defaults.baseURL || '').replace(/\/api\/?$/, '').replace(/\/+$/, '');
+  return `${base}${url.startsWith('/') ? url : `/${url}`}`;
+};

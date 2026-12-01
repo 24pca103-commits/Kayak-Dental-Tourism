@@ -1,156 +1,251 @@
-import React, { useState, useEffect } from 'react';
-import { Plus, Trash2, Edit2, X, Users } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Plus, Trash2, Edit2, Users } from 'lucide-react';
+import toast from 'react-hot-toast';
 import AdminLayout from '../../components/AdminLayout/AdminLayout';
+import { AdminPageHeader, AdminModal, Field, StatusToggle } from '../../components/AdminLayout/AdminUI';
+import { apiError } from '../../utils/apiError';
 import { doctorsAPI } from '../../services/api';
 import type { Doctor } from '../../types';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-const EMPTY = { name: '', qualification: '', specialization: '', experience: '', description: '', availability: DAYS.slice(0, 6), status: 'active' };
+const EMPTY = {
+  name: '',
+  qualification: '',
+  specialization: '',
+  experience: '',
+  description: '',
+  availability: DAYS.slice(0, 6),
+  status: 'active' as 'active' | 'inactive',
+};
 
 const AdminDoctors: React.FC = () => {
   const [doctors, setDoctors] = useState<Doctor[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<Doctor | null>(null);
-  const [form, setForm] = useState<typeof EMPTY>({ ...EMPTY });
-  const [loading, setLoading] = useState(false);
+  const [form, setForm] = useState({ ...EMPTY });
+  const [image, setImage] = useState<File | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [busyId, setBusyId] = useState<string | null>(null);
 
-  const fetchDoctors = () => {
-    doctorsAPI.getAllAdmin().then(r => setDoctors(r.data?.data || [])).catch(() => {});
-  };
-
-  useEffect(() => {
-    document.title = 'Doctors | KAYAL Admin';
-    fetchDoctors();
+  const fetchDoctors = useCallback(async () => {
+    setLoading(true);
+    try {
+      const r = await doctorsAPI.getAllAdmin();
+      setDoctors(Array.isArray(r.data?.data) ? r.data.data : []);
+      setLastUpdated(new Date());
+    } catch (err) {
+      toast.error(apiError(err, 'Could not load doctors'));
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const openCreate = () => { setEditing(null); setForm({ ...EMPTY }); setShowForm(true); };
-  const openEdit = (doc: Doctor) => {
-    setEditing(doc);
-    setForm({ name: doc.name, qualification: doc.qualification, specialization: doc.specialization, experience: String(doc.experience), description: doc.description, availability: doc.availability, status: doc.status });
+  useEffect(() => { fetchDoctors(); }, [fetchDoctors]);
+
+  const openCreate = () => {
+    setEditing(null);
+    setForm({ ...EMPTY });
+    setImage(null);
+    setFormError('');
     setShowForm(true);
   };
 
+  const openEdit = (doc: Doctor) => {
+    setEditing(doc);
+    setForm({
+      name: doc.name,
+      qualification: doc.qualification,
+      specialization: doc.specialization,
+      experience: String(doc.experience ?? ''),
+      description: doc.description,
+      availability: doc.availability?.length ? doc.availability : DAYS.slice(0, 6),
+      status: doc.status,
+    });
+    setImage(null);
+    setFormError('');
+    setShowForm(true);
+  };
+
+  const closeForm = useCallback(() => setShowForm(false), []);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
+    if (form.availability.length === 0) {
+      setFormError('Select at least one available day.');
+      return;
+    }
+    setSaving(true);
+    setFormError('');
     try {
       const fd = new FormData();
       Object.entries(form).forEach(([k, v]) => {
-        if (k === 'availability') (v as string[]).forEach(d => fd.append('availability[]', d));
-        else fd.append(k, v as string);
+        if (k === 'availability') (v as string[]).forEach((d) => fd.append('availability[]', d));
+        else fd.append(k, String(v));
       });
+      if (image) fd.append('image', image);
       if (editing) await doctorsAPI.update(editing._id, fd);
       else await doctorsAPI.create(fd);
+      toast.success(editing ? 'Doctor updated' : 'Doctor added');
       setShowForm(false);
       fetchDoctors();
-    } catch {} finally { setLoading(false); }
+    } catch (err) {
+      setFormError(apiError(err, 'Could not save the doctor. Please try again.'));
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!window.confirm('Delete this doctor?')) return;
-    await doctorsAPI.delete(id).catch(() => {});
-    fetchDoctors();
+  const toggleStatus = async (doc: Doctor) => {
+    const status = doc.status === 'active' ? 'inactive' : 'active';
+    setBusyId(doc._id);
+    // Optimistic update so the switch responds instantly.
+    setDoctors((list) => list.map((d) => (d._id === doc._id ? { ...d, status } : d)));
+    try {
+      const fd = new FormData();
+      fd.append('status', status);
+      await doctorsAPI.update(doc._id, fd);
+      toast.success(`${doc.name} is now ${status === 'active' ? 'visible on' : 'hidden from'} the website`);
+    } catch (err) {
+      setDoctors((list) => list.map((d) => (d._id === doc._id ? { ...d, status: doc.status } : d)));
+      toast.error(apiError(err, 'Could not change status'));
+    } finally {
+      setBusyId(null);
+    }
   };
 
-  const toggleDay = (day: string) => {
-    setForm(p => ({
+  const handleDelete = async (doc: Doctor) => {
+    if (!window.confirm(`Delete ${doc.name}? This cannot be undone.`)) return;
+    try {
+      await doctorsAPI.delete(doc._id);
+      toast.success('Doctor deleted');
+      fetchDoctors();
+    } catch (err) {
+      toast.error(apiError(err, 'Could not delete doctor'));
+    }
+  };
+
+  const toggleDay = (day: string) =>
+    setForm((p) => ({
       ...p,
-      availability: p.availability.includes(day) ? p.availability.filter(d => d !== day) : [...p.availability, day],
+      availability: p.availability.includes(day) ? p.availability.filter((d) => d !== day) : [...p.availability, day],
     }));
-  };
+
+  const activeCount = doctors.filter((d) => d.status === 'active').length;
 
   return (
     <AdminLayout>
-      <div>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.5rem' }}>
-          <div>
-            <h1 style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--gray-800)' }}>Doctors</h1>
-            <p style={{ color: 'var(--gray-500)', fontSize: '0.875rem', marginTop: '0.25rem' }}>{doctors.length} doctors registered</p>
-          </div>
-          <button className="btn btn-purple" onClick={openCreate}><Plus size={16} />Add Doctor</button>
-        </div>
+      <AdminPageHeader
+        title="Doctors"
+        subtitle={`${doctors.length} doctors · ${activeCount} shown on the website`}
+        onRefresh={fetchDoctors}
+        refreshing={loading}
+        lastUpdated={lastUpdated}
+        actions={
+          <button type="button" className="admin-btn admin-btn--primary" onClick={openCreate}>
+            <Plus size={16} /> Add Doctor
+          </button>
+        }
+      />
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(min(280px, 100%), 1fr))', gap: '1.25rem' }}>
-          {doctors.map(doc => (
-            <div key={doc._id} style={{ background: 'white', border: '1.5px solid var(--gray-100)', borderRadius: 'var(--radius-lg)', overflow: 'hidden', boxShadow: 'var(--shadow-sm)' }}>
-              <div style={{ height: 120, background: 'linear-gradient(135deg,var(--purple-50),var(--cyan-50))', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                {doc.image ? <img src={doc.image} alt={doc.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Users size={40} style={{ color: 'var(--purple-300)' }} />}
+      <div className="admin-card-grid">
+        {doctors.map((doc) => (
+          <article key={doc._id} className={`admin-card ${doc.status !== 'active' ? 'is-inactive' : ''}`}>
+            <div className="admin-card__media">
+              {doc.image ? <img src={doc.image} alt={doc.name} loading="lazy" /> : <Users size={40} />}
+            </div>
+            <div className="admin-card__body">
+              <h3 className="admin-card__title">{doc.name}</h3>
+              <p className="admin-card__meta">{doc.specialization || '—'}</p>
+              <p className="admin-card__muted">
+                {[doc.qualification, `${doc.experience || 0} yrs experience`].filter(Boolean).join(' · ')}
+              </p>
+              <div className="admin-day-chips" aria-label="Available days">
+                {(doc.availability || []).map((d) => <span key={d} className="admin-day-chip">{d.slice(0, 3)}</span>)}
               </div>
-              <div style={{ padding: '1.25rem' }}>
-                <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-                  <div>
-                    <h3 style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--gray-800)' }}>
-                      {doc.name}{doc.qualification && !doc.name.includes(doc.qualification) ? `, ${doc.qualification}` : ''}
-                    </h3>
-                    <p style={{ fontSize: '0.8rem', color: 'var(--purple-600)', fontWeight: 600 }}>{doc.specialization}</p>
-                  </div>
-                  <span className={`badge ${doc.status === 'active' ? 'status-confirmed' : 'status-cancelled'}`} style={{ fontSize: '0.7rem' }}>{doc.status}</span>
-                </div>
-                <p style={{ fontSize: '0.775rem', color: 'var(--gray-500)', marginBottom: '1rem' }}>{doc.experience} yrs experience</p>
-                <div style={{ display: 'flex', gap: '0.5rem' }}>
-                  <button onClick={() => openEdit(doc)} className="btn btn-outline-purple btn-sm" style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.3rem' }}><Edit2 size={13} />Edit</button>
-                  <button onClick={() => handleDelete(doc._id)} style={{ width: 34, height: 34, borderRadius: 8, background: '#fee2e2', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ef4444' }}><Trash2 size={14} /></button>
+              <div className="admin-card__footer">
+                <StatusToggle active={doc.status === 'active'} busy={busyId === doc._id} label={doc.name} onChange={() => toggleStatus(doc)} />
+                <div className="admin-card__footer-actions">
+                  <button type="button" className="admin-icon-btn admin-icon-btn--edit" onClick={() => openEdit(doc)} aria-label={`Edit ${doc.name}`} title="Edit">
+                    <Edit2 size={14} />
+                  </button>
+                  <button type="button" className="admin-icon-btn admin-icon-btn--delete" onClick={() => handleDelete(doc)} aria-label={`Delete ${doc.name}`} title="Delete">
+                    <Trash2 size={14} />
+                  </button>
                 </div>
               </div>
             </div>
-          ))}
-          {doctors.length === 0 && <div style={{ gridColumn: '1/-1', textAlign: 'center', padding: '3rem', color: 'var(--gray-400)' }}>No doctors yet. Add your first doctor.</div>}
-        </div>
+          </article>
+        ))}
+        {!loading && doctors.length === 0 && (
+          <div className="admin-empty" style={{ gridColumn: '1 / -1' }}>No doctors yet. Add your first doctor.</div>
+        )}
       </div>
 
-      {/* Modal */}
       {showForm && (
-        <div className="modal-overlay" onClick={e => { if (e.target === e.currentTarget) setShowForm(false); }}>
-          <div style={{ background: 'white', borderRadius: 'var(--radius-xl)', width: '100%', maxWidth: 560, maxHeight: '90vh', overflow: 'auto', boxShadow: 'var(--shadow-xl)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '1.5rem', borderBottom: '1px solid var(--gray-100)', position: 'sticky', top: 0, background: 'white' }}>
-              <h2 style={{ fontWeight: 700, color: 'var(--purple-700)' }}>{editing ? 'Edit Doctor' : 'Add Doctor'}</h2>
-              <button onClick={() => setShowForm(false)} style={{ width: 32, height: 32, borderRadius: 8, background: 'var(--gray-100)', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><X size={16} /></button>
-            </div>
-            <form onSubmit={handleSubmit} style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))', gap: '1rem' }}>
-                {[
-                  { label: 'Full Name *', name: 'name', placeholder: 'Dr. ...' },
-                  { label: 'Qualification *', name: 'qualification', placeholder: 'BDS, MDS' },
-                  { label: 'Specialization *', name: 'specialization', placeholder: 'e.g. Orthodontist' },
-                  { label: 'Experience (years)', name: 'experience', placeholder: '5', type: 'number' },
-                ].map(f => (
-                  <div key={f.name} className="form-group">
-                    <label className="form-label">{f.label}</label>
-                    <input className="form-input" type={f.type || 'text'} name={f.name} placeholder={f.placeholder}
-                      value={(form as unknown as Record<string, string>)[f.name]}
-                      onChange={e => setForm(p => ({ ...p, [f.name]: e.target.value }))} required={f.label.includes('*')} />
-                  </div>
+        <AdminModal
+          title={editing ? 'Edit Doctor' : 'Add Doctor'}
+          onClose={closeForm}
+          footer={
+            <>
+              <button type="button" className="admin-btn admin-btn--ghost" onClick={closeForm}>Cancel</button>
+              <button type="submit" form="doctor-form" className="admin-btn admin-btn--primary" disabled={saving}>
+                {saving ? 'Saving…' : editing ? 'Update Doctor' : 'Add Doctor'}
+              </button>
+            </>
+          }
+        >
+          <form id="doctor-form" onSubmit={handleSubmit} className="admin-form-grid">
+            <Field label="Full name" required>
+              <input className="admin-input" value={form.name} placeholder="Dr. …" required maxLength={100}
+                onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))} />
+            </Field>
+            <Field label="Qualification" required>
+              <input className="admin-input" value={form.qualification} placeholder="BDS, MDS" required maxLength={150}
+                onChange={(e) => setForm((p) => ({ ...p, qualification: e.target.value }))} />
+            </Field>
+            <Field label="Specialization" required>
+              <input className="admin-input" value={form.specialization} placeholder="e.g. Orthodontist" required maxLength={150}
+                onChange={(e) => setForm((p) => ({ ...p, specialization: e.target.value }))} />
+            </Field>
+            <Field label="Experience (years)">
+              <input className="admin-input" type="number" min={0} max={70} value={form.experience} placeholder="5"
+                onChange={(e) => setForm((p) => ({ ...p, experience: e.target.value }))} />
+            </Field>
+            <Field label="Description" full>
+              <textarea className="admin-input" rows={3} value={form.description} maxLength={3000}
+                onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))} />
+            </Field>
+            <Field label="Available days" full hint="Patients can only book this doctor on the selected days.">
+              <div className="admin-day-picker">
+                {DAYS.map((d) => (
+                  <button key={d} type="button" aria-pressed={form.availability.includes(d)} onClick={() => toggleDay(d)}>
+                    {d.slice(0, 3)}
+                  </button>
                 ))}
               </div>
-              <div className="form-group">
-                <label className="form-label">Description</label>
-                <textarea className="form-input" rows={3} value={form.description} onChange={e => setForm(p => ({ ...p, description: e.target.value }))} />
+            </Field>
+            <Field label="Photo" hint="JPG, PNG or WEBP, up to 5MB.">
+              <div className="admin-image-row">
+                {(image || editing?.image) && (
+                  <img className="admin-image-preview" src={image ? URL.createObjectURL(image) : editing?.image} alt="" />
+                )}
+                <input className="admin-input" type="file" accept="image/jpeg,image/png,image/webp"
+                  onChange={(e) => setImage(e.target.files?.[0] || null)} />
               </div>
-              <div className="form-group">
-                <label className="form-label">Availability</label>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
-                  {DAYS.map(d => (
-                    <button key={d} type="button" onClick={() => toggleDay(d)}
-                      style={{ padding: '0.35rem 0.75rem', borderRadius: 6, border: '1.5px solid', fontSize: '0.8rem', fontWeight: 500, cursor: 'pointer', background: form.availability.includes(d) ? 'var(--purple-600)' : 'white', borderColor: form.availability.includes(d) ? 'var(--purple-600)' : 'var(--gray-200)', color: form.availability.includes(d) ? 'white' : 'var(--gray-600)' }}>
-                      {d.slice(0, 3)}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="form-group">
-                <label className="form-label">Status</label>
-                <select className="form-input" value={form.status} onChange={e => setForm(p => ({ ...p, status: e.target.value }))}>
-                  <option value="active">Active</option>
-                  <option value="inactive">Inactive</option>
-                </select>
-              </div>
-              <div style={{ display: 'flex', gap: '0.75rem', marginTop: '0.5rem' }}>
-                <button type="button" className="btn btn-outline-purple" style={{ flex: 1 }} onClick={() => setShowForm(false)}>Cancel</button>
-                <button type="submit" className="btn btn-purple" style={{ flex: 1 }} disabled={loading}>{loading ? 'Saving...' : editing ? 'Update Doctor' : 'Add Doctor'}</button>
-              </div>
-            </form>
-          </div>
-        </div>
+            </Field>
+            <Field label="Status">
+              <select className="admin-input" value={form.status}
+                onChange={(e) => setForm((p) => ({ ...p, status: e.target.value as 'active' | 'inactive' }))}>
+                <option value="active">Active — shown on website</option>
+                <option value="inactive">Inactive — hidden</option>
+              </select>
+            </Field>
+          </form>
+          {formError && <div className="admin-form-error" role="alert">{formError}</div>}
+        </AdminModal>
       )}
     </AdminLayout>
   );

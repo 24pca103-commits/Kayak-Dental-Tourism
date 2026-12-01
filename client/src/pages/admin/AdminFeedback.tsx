@@ -119,34 +119,7 @@ const AdminFeedback: React.FC = () => {
 
   useEffect(() => {
     loadFeedbacks();
-
-    // Auto-poll every 2.5s for real-time live sync across ports and tabs
-    const pollInterval = setInterval(() => {
-      loadFeedbacks();
-    }, 2500);
-
-    const handleStorage = (e: StorageEvent) => {
-      if (e.key === 'kayal_feedbacks' || e.key === 'kayal_published_video_testimonials') {
-        loadFeedbacks();
-      }
-    };
-    window.addEventListener('storage', handleStorage);
-
-    let bc: BroadcastChannel | null = null;
-    try {
-      bc = new BroadcastChannel('kayal_live_sync');
-      bc.onmessage = (event) => {
-        if (event.data?.type === 'NEW_FEEDBACK' || event.data?.type === 'TESTIMONIALS_UPDATED') {
-          loadFeedbacks();
-        }
-      };
-    } catch { }
-
-    return () => {
-      clearInterval(pollInterval);
-      window.removeEventListener('storage', handleStorage);
-      if (bc) bc.close();
-    };
+    // Auto-refresh removed on request: data reloads via the Refresh button or page reload.
   }, []);
 
   const resolveVideoUrl = (url?: string): string => {

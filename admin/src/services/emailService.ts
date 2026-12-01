@@ -19,7 +19,7 @@ export interface StatusEmailParams {
  */
 export const sendStatusEmailNotification = async (params: StatusEmailParams): Promise<boolean> => {
   const clinicName = 'Kayal Dental Tourism';
-  const clinicPhone = '+91 93611 96419 / +91 94864 22933';
+  const clinicPhone = '+91 93611 96419';
   const whatsappUrl = 'https://wa.me/919361196419';
 
   const dateFormatted = params.appointmentDate
@@ -55,6 +55,27 @@ export const sendStatusEmailNotification = async (params: StatusEmailParams): Pr
       statusMessage = `Hello ${params.name}, this is to inform you that your appointment for ${params.serviceName || 'Dental Care'} has been CANCELLED. If you did not request this cancellation or would like to book for another day, please contact us anytime.`;
       break;
 
+    /* ── Online consultation flow ── */
+    case 'under_review':
+      subject = `🔍 We're Reviewing Your Case - ${clinicName}`;
+      statusMessage = `Hello ${params.name}, thank you for your online consultation request. Our dental specialists are now reviewing your details, photos and reports. You will receive your personalised treatment plan and cost estimate shortly.`;
+      break;
+
+    case 'plan_sent':
+      subject = `📋 Your Treatment Plan Is Ready - ${clinicName}`;
+      statusMessage = `Hello ${params.name}, our specialists have reviewed your case. Your recommended treatment plan and estimated cost are included below. When you're ready, reply to this email or message us on WhatsApp and we'll book your clinic visit and help with travel arrangements.`;
+      break;
+
+    case 'closed':
+      subject = `Your Online Consultation - ${clinicName}`;
+      statusMessage = `Hello ${params.name}, we've closed your online consultation request. If you'd like to continue with treatment in the future, simply contact us — we'll be happy to help.`;
+      break;
+
+    case 'new':
+      subject = `We've Re-opened Your Consultation - ${clinicName}`;
+      statusMessage = `Hello ${params.name}, your online consultation request has been re-opened. Our team will review it and get back to you soon.`;
+      break;
+
     default:
       subject = `Appointment Status Update: ${params.status.toUpperCase()} - ${clinicName}`;
       statusMessage = `Hello ${params.name}, your dental appointment status has been updated to "${params.status}".`;
@@ -65,6 +86,10 @@ export const sendStatusEmailNotification = async (params: StatusEmailParams): Pr
       statusMessage += `\n\nReason for Cancellation: "${params.adminNote}"`;
     } else if (params.status === 'rescheduled') {
       statusMessage += `\n\nReschedule Reason: "${params.adminNote}"`;
+    } else if (params.status === 'plan_sent') {
+      statusMessage += `\n\nYour Treatment Plan & Estimate:\n${params.adminNote}`;
+    } else if (params.status === 'closed') {
+      statusMessage += `\n\nNote: "${params.adminNote}"`;
     } else {
       statusMessage += `\n\nDoctor / Clinic Note: "${params.adminNote}"`;
     }

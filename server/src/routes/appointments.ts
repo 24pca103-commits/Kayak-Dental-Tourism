@@ -6,6 +6,7 @@ import {
   updateAppointment,
   deleteAppointment,
   getBookedSlots,
+  bookVisitFromConsultation,
   upload,
   uploadAppointmentFiles,
 } from '../controllers/appointmentController';
@@ -35,6 +36,7 @@ router.get('/booked-slots', getBookedSlots);
 router.get('/', protect, adminOnly, getAppointments);
 router.get('/stats', protect, adminOnly, getAppointmentStats);
 router.put('/:id', protect, adminOnly, updateAppointment);
+router.post('/:id/book-visit', protect, adminOnly, bookVisitFromConsultation);
 router.delete('/:id', protect, adminOnly, deleteAppointment);
 
 export default router;

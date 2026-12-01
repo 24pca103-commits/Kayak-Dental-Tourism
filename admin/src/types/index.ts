@@ -38,19 +38,54 @@ export interface Appointment {
   appointmentDate: string;
   appointmentTime: string;
   message?: string;
-  status: 'pending' | 'confirmed' | 'rescheduled' | 'completed' | 'cancelled';
+  status: BookingStatus;
+  /** "appointment" = clinic visit, "consultation" = online consultation request */
+  type?: BookingType;
+  /** For consultations: id of the clinic appointment booked from it */
+  linkedAppointmentId?: number | null;
   adminNote?: string;
   attachments?: string;
   createdAt: string;
   updatedAt: string;
 }
 
+export type BookingType = 'appointment' | 'consultation';
+export type BookingStatus =
+  | 'pending' | 'confirmed' | 'rescheduled' | 'completed' | 'cancelled'
+  | 'new' | 'under_review' | 'plan_sent' | 'booked_visit' | 'closed';
+
+/** Older records have no type: online consultations were saved with time "Online Consultation". */
+export const bookingTypeOf = (a: { type?: string; appointmentTime?: string }): BookingType =>
+  a.type === 'consultation' || (!a.type && a.appointmentTime === 'Online Consultation') ? 'consultation' : 'appointment';
+
+/** Each booking type has its own status flow (the server enforces the same rules). */
+export const STATUS_FLOWS: Record<BookingType, Record<string, string[]>> = {
+  appointment: {
+    pending: ['rescheduled', 'confirmed', 'cancelled'],
+    rescheduled: ['confirmed', 'cancelled'],
+    confirmed: ['completed', 'cancelled'],
+    completed: [],
+    cancelled: ['pending'],
+  },
+  consultation: {
+    new: ['under_review', 'closed'],
+    under_review: ['plan_sent', 'closed'],
+    plan_sent: ['booked_visit', 'closed'],
+    booked_visit: [],
+    closed: ['new'],
+  },
+};
+
+/** Status names never overlap between the two flows, so one lookup works for both. */
 export const ALLOWED_STATUS_TRANSITIONS: Record<string, string[]> = {
-  pending: ['rescheduled', 'confirmed', 'cancelled'],
-  rescheduled: ['confirmed', 'cancelled'],
-  confirmed: ['completed', 'cancelled'],
-  completed: [],
-  cancelled: ['pending'],
+  ...STATUS_FLOWS.appointment,
+  ...STATUS_FLOWS.consultation,
+};
+
+/** Steps shown in the progress bar for each type (excludes side exits like cancelled/closed). */
+export const STATUS_PIPELINE: Record<BookingType, string[]> = {
+  appointment: ['pending', 'rescheduled', 'confirmed', 'completed'],
+  consultation: ['new', 'under_review', 'plan_sent', 'booked_visit'],
 };
 
 export const STATUS_LABELS: Record<string, string> = {
@@ -59,6 +94,39 @@ export const STATUS_LABELS: Record<string, string> = {
   confirmed: 'Confirmed',
   completed: 'Completed Care',
   cancelled: 'Cancelled',
+  new: 'New Request',
+  under_review: 'Under Review',
+  plan_sent: 'Plan Sent',
+  booked_visit: 'Visit Booked',
+  closed: 'Closed',
+};
+
+/** Short verb for the button / dropdown that moves a booking INTO this status. */
+export const STATUS_ACTION_LABELS: Record<string, string> = {
+  pending: 'Re-open',
+  rescheduled: 'Reschedule',
+  confirmed: 'Confirm',
+  completed: 'Complete Care',
+  cancelled: 'Cancel',
+  new: 'Re-open',
+  under_review: 'Start Review',
+  plan_sent: 'Send Plan',
+  booked_visit: 'Book Visit',
+  closed: 'Close',
+};
+
+/** CSS badge class per status (reuses the existing status colours). */
+export const STATUS_STYLE: Record<string, string> = {
+  pending: 'status-pending',
+  confirmed: 'status-confirmed',
+  completed: 'status-completed',
+  cancelled: 'status-cancelled',
+  rescheduled: 'status-rescheduled',
+  new: 'status-pending',
+  under_review: 'status-rescheduled',
+  plan_sent: 'status-confirmed',
+  booked_visit: 'status-completed',
+  closed: 'status-cancelled',
 };
 
 

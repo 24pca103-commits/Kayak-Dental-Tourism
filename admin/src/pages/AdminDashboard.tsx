@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { Calendar, CheckCircle, Clock, AlertCircle, RefreshCw, User, Phone, Mail } from 'lucide-react';
+import { CheckCircle, Clock, AlertCircle, RefreshCw, User, Phone, Mail, Monitor, Stethoscope, Send } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import AdminLayout from '../components/AdminLayout';
 import { appointmentsAPI } from '../services/api';
 import type { Appointment } from '../types';
+import { STATUS_LABELS, bookingTypeOf } from '../types';
 
 const AdminDashboard: React.FC = () => {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
@@ -13,7 +14,7 @@ const AdminDashboard: React.FC = () => {
   const fetchLiveAppointments = async (showLoading = false) => {
     if (showLoading) setLoading(true);
     try {
-      const res = await appointmentsAPI.getAll({ limit: 100 });
+      const res = await appointmentsAPI.getAll({ limit: 500 });
       const apiData: Appointment[] = res.data?.data || [];
 
       // Local fallback merge
@@ -40,55 +41,31 @@ const AdminDashboard: React.FC = () => {
 
   useEffect(() => {
     fetchLiveAppointments(true);
-
-    // Real-time live polling every 2.5 seconds
-    const interval = setInterval(() => {
-      fetchLiveAppointments(false);
-    }, 2500);
-
-    // Instant cross-tab broadcast channel sync
-    let bc: BroadcastChannel | null = null;
-    try {
-      bc = new BroadcastChannel('kayal_live_sync');
-      bc.onmessage = (event) => {
-        if (event.data?.type === 'NEW_APPOINTMENT' || event.data?.type === 'STATUS_UPDATED') {
-          fetchLiveAppointments(false);
-        }
-      };
-    } catch { }
-
-    // Instant refresh when admin tab gains focus or becomes visible
-    const handleVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        fetchLiveAppointments(false);
-      }
-    };
-    const handleFocus = () => {
-      fetchLiveAppointments(false);
-    };
-
-    document.addEventListener('visibilitychange', handleVisibility);
-    window.addEventListener('focus', handleFocus);
-
-    return () => {
-      clearInterval(interval);
-      if (bc) bc.close();
-      document.removeEventListener('visibilitychange', handleVisibility);
-      window.removeEventListener('focus', handleFocus);
-    };
+    // Auto-refresh removed on request: data reloads via the Refresh button or page reload.
   }, []);
 
-  const total = appointments.length;
-  const pending = appointments.filter(a => a.status === 'pending').length;
-  const confirmed = appointments.filter(a => a.status === 'confirmed').length;
-  const completed = appointments.filter(a => a.status === 'completed').length;
+  const clinic = appointments.filter(a => bookingTypeOf(a) === 'appointment');
+  const online = appointments.filter(a => bookingTypeOf(a) === 'consultation');
+  const countStatus = (list: Appointment[], s: string) => list.filter(a => a.status === s).length;
 
+  // Separate counts per booking type, so new online requests are never hidden among clinic bookings.
   const STAT_CARDS = [
-    { label: 'Total Bookings', count: total, icon: <Calendar size={24} color="#451271" />, bg: '#f5eeff', border: '#b07fd8' },
-    { label: 'Pending Action', count: pending, icon: <AlertCircle size={24} color="#b45309" />, bg: '#fef3c7', border: '#fde68a' },
-    { label: 'Confirmed', count: confirmed, icon: <CheckCircle size={24} color="#047857" />, bg: '#d1fae5', border: '#a7f3d0' },
-    { label: 'Completed Care', count: completed, icon: <Clock size={24} color="#1d4ed8" />, bg: '#dbeafe', border: '#bfdbfe' },
+    { label: 'Clinic Appointments', count: clinic.length, icon: <Stethoscope size={24} color="#451271" />, bg: '#f5eeff', border: '#b07fd8' },
+    { label: 'Pending Review', count: countStatus(clinic, 'pending'), icon: <AlertCircle size={24} color="#b45309" />, bg: '#fef3c7', border: '#fde68a' },
+    { label: 'Confirmed Visits', count: countStatus(clinic, 'confirmed'), icon: <CheckCircle size={24} color="#047857" />, bg: '#d1fae5', border: '#a7f3d0' },
+    { label: 'Online Consultations', count: online.length, icon: <Monitor size={24} color="#0e7490" />, bg: '#ecfeff', border: '#a5f3fc' },
+    { label: 'New Consultation Requests', count: countStatus(online, 'new'), icon: <Clock size={24} color="#b45309" />, bg: '#fef3c7', border: '#fde68a' },
+    { label: 'Plans Sent — Awaiting Reply', count: countStatus(online, 'plan_sent'), icon: <Send size={24} color="#1d4ed8" />, bg: '#dbeafe', border: '#bfdbfe' },
   ];
+
+  const PILL_COLORS: Record<string, [string, string]> = {
+    confirmed: ['#d1fae5', '#047857'], completed: ['#dbeafe', '#1d4ed8'], rescheduled: ['#fef3c7', '#b45309'], cancelled: ['#fee2e2', '#dc2626'],
+    new: ['#fef3c7', '#b45309'], under_review: ['#ffedd5', '#c2410c'], plan_sent: ['#dbeafe', '#1d4ed8'], booked_visit: ['#d1fae5', '#047857'], closed: ['#f1f5f9', '#475569'],
+  };
+  const pillStyle = (status: string): React.CSSProperties => {
+    const [bg, color] = PILL_COLORS[status] || ['#f1f5f9', '#475569'];
+    return { background: bg, color };
+  };
 
   return (
     <AdminLayout>
@@ -141,7 +118,7 @@ const AdminDashboard: React.FC = () => {
         </div>
 
         {/* Stats Grid */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1.5rem', marginBottom: '2.5rem' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '1.5rem', marginBottom: '2.5rem' }}>
           {STAT_CARDS.map(card => (
             <div key={card.label} style={{ background: 'white', borderRadius: 16, padding: '1.5rem', border: `1px solid ${card.border}`, boxShadow: '0 4px 12px rgba(0,0,0,0.03)', display: 'flex', alignItems: 'center', gap: '1.25rem' }}>
               <div style={{ width: 54, height: 54, borderRadius: 12, background: card.bg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
@@ -157,7 +134,7 @@ const AdminDashboard: React.FC = () => {
 
         {/* Live Recent Bookings Table */}
         <div style={{ background: 'white', borderRadius: 16, border: '1px solid var(--gray-200)', boxShadow: '0 4px 16px rgba(0,0,0,0.04)', overflow: 'hidden' }}>
-          <div style={{ padding: '1.25rem 1.5rem', borderBottom: '1px solid var(--gray-200)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div style={{ padding: '1.25rem 1.5rem', borderBottom: '1px solid var(--gray-200)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
             <div>
               <h3 style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--gray-800)', margin: 0 }}>Recent Patient Bookings (Live)</h3>
               <p style={{ margin: '0.2rem 0 0', fontSize: '0.8rem', color: 'var(--gray-500)' }}>Real-time bookings from website and consultation forms</p>
@@ -199,7 +176,7 @@ const AdminDashboard: React.FC = () => {
                         <tr key={apt._id} style={{ borderBottom: '1px solid var(--gray-100)' }}>
                           <td style={{ padding: '1rem 1.25rem', fontWeight: 600, color: 'var(--gray-800)' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                              <User size={15} color="#6b7280" />
+                              {bookingTypeOf(apt) === 'consultation' ? <Monitor size={15} color="#0e7490" /> : <User size={15} color="#6b7280" />}
                               <span>{apt.patientName}</span>
                             </div>
                           </td>
@@ -251,11 +228,9 @@ const AdminDashboard: React.FC = () => {
                               borderRadius: '50px',
                               fontSize: '0.75rem',
                               fontWeight: 600,
-                              textTransform: 'capitalize',
-                              background: apt.status === 'confirmed' ? '#d1fae5' : apt.status === 'completed' ? '#dbeafe' : apt.status === 'rescheduled' ? '#fef3c7' : apt.status === 'cancelled' ? '#fee2e2' : '#f1f5f9',
-                              color: apt.status === 'confirmed' ? '#047857' : apt.status === 'completed' ? '#1d4ed8' : apt.status === 'rescheduled' ? '#b45309' : apt.status === 'cancelled' ? '#dc2626' : '#475569',
+                              ...pillStyle(apt.status),
                             }}>
-                              {apt.status}
+                              {STATUS_LABELS[apt.status] || apt.status}
                             </span>
                           </td>
                         </tr>
@@ -283,7 +258,7 @@ const AdminDashboard: React.FC = () => {
                         <div>
                           <div className="admin-mobile-card__patient-name">{apt.patientName}</div>
                           <div className="admin-mobile-card__date-small">
-                            📅 {new Date(apt.appointmentDate).toLocaleDateString()} at {apt.appointmentTime}
+                            {bookingTypeOf(apt) === 'consultation' ? <>💻 Online consultation · received {new Date(apt.createdAt).toLocaleDateString()}</> : <>📅 {new Date(apt.appointmentDate).toLocaleDateString()} at {apt.appointmentTime}</>}
                           </div>
                         </div>
                         <span
@@ -292,30 +267,10 @@ const AdminDashboard: React.FC = () => {
                             borderRadius: '50px',
                             fontSize: '0.75rem',
                             fontWeight: 700,
-                            textTransform: 'capitalize',
-                            background:
-                              apt.status === 'confirmed'
-                                ? '#d1fae5'
-                                : apt.status === 'completed'
-                                  ? '#dbeafe'
-                                  : apt.status === 'rescheduled'
-                                    ? '#fef3c7'
-                                    : apt.status === 'cancelled'
-                                      ? '#fee2e2'
-                                      : '#f1f5f9',
-                            color:
-                              apt.status === 'confirmed'
-                                ? '#047857'
-                                : apt.status === 'completed'
-                                  ? '#1d4ed8'
-                                  : apt.status === 'rescheduled'
-                                    ? '#b45309'
-                                    : apt.status === 'cancelled'
-                                      ? '#dc2626'
-                                      : '#475569',
+                            ...pillStyle(apt.status),
                           }}
                         >
-                          {apt.status}
+                          {STATUS_LABELS[apt.status] || apt.status}
                         </span>
                       </div>
 

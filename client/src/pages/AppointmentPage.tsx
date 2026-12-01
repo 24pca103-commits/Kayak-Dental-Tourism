@@ -227,6 +227,7 @@ const AppointmentPage: React.FC = () => {
       const localDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
       try {
         await appointmentsAPI.create({
+          type: 'consultation',
           patientName: form.name.trim(),
           phone: fullPhone,
           email: form.email.trim().toLowerCase(),

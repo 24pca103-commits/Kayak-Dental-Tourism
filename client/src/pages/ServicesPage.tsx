@@ -82,7 +82,7 @@ const ServicesPage: React.FC = () => {
             />
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(280px,1fr))', gap: '1.75rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(min(280px, 100%), 1fr))', gap: '1.75rem' }}>
             {list.map(service => {
               const imgSrc = SERVICE_IMAGES[service.slug] || service.image || '/assets/about-clinic-real.jpg';
 

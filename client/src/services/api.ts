@@ -121,6 +121,8 @@ export const faqsAPI = {
 // ── Feedback ──────────────────────────────────────────
 export const feedbackAPI = {
   getAll: () => api.get('/feedback'),
+  /** Public: published reviews only, no patient contact details. */
+  getPublished: () => api.get('/feedback/published'),
   create: (data: Record<string, unknown>) => api.post('/feedback', data),
   update: (id: string, data: Record<string, unknown>) => api.put(`/feedback/${id}`, data),
   delete: (id: string) => api.delete(`/feedback/${id}`),

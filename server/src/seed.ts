@@ -7,13 +7,18 @@ dotenv.config();
 export const seedInitialData = async () => {
   try {
     // 1. Seed Admin if not exists
-    const adminEmail = (process.env.ADMIN_EMAIL || 'admin@kayaldental.com').toLowerCase().trim();
-    const adminPassword = process.env.ADMIN_PASSWORD || 'Admin@1234';
+    // Only seed an admin from explicitly configured credentials — never a hardcoded default password.
+    const adminEmail = (process.env.ADMIN_EMAIL || '').toLowerCase().trim();
+    const adminPassword = process.env.ADMIN_PASSWORD || '';
     const adminName = process.env.ADMIN_NAME || 'Admin';
 
-    const adminCount = await prisma.user.count({ where: { email: adminEmail } });
-    if (adminCount === 0) {
-      const hashedPassword = await bcrypt.hash(adminPassword, 10);
+    const adminCount = adminEmail && adminPassword
+      ? await prisma.user.count({ where: { email: adminEmail } })
+      : -1;
+    if (adminCount === -1) {
+      console.log('ℹ️  ADMIN_EMAIL / ADMIN_PASSWORD not set — skipping admin seed.');
+    } else if (adminCount === 0) {
+      const hashedPassword = await bcrypt.hash(adminPassword, 12);
       await prisma.user.create({
         data: {
           name: adminName,

@@ -17,39 +17,25 @@ const AdminLoginPage: React.FC = () => {
     setError('');
 
     try {
-      const cleanEmail = email.trim().toLowerCase();
-      const cleanPassword = password.trim();
-
-      try {
-        const res = await authAPI.login(cleanEmail, cleanPassword);
-        if (res.data.success && res.data.token) {
-          localStorage.setItem('kayal_admin_token', res.data.token);
-          localStorage.setItem('kayal_admin_user', JSON.stringify(res.data.user));
-          navigate('/dashboard');
-          return;
-        }
-      } catch (apiErr: unknown) {
-        // Fallback for offline or default credentials
-        if (
-          cleanEmail === 'admin@kayaldental.com' &&
-          (cleanPassword === 'Admin@1234' || cleanPassword === 'admin123' || cleanPassword === 'admin@1234')
-        ) {
-          const adminUser = {
-            id: '1',
-            email: 'admin@kayaldental.com',
-            name: 'Super Admin',
-            role: 'admin',
-          };
-          localStorage.setItem('kayal_admin_token', 'local_jwt_admin_token_active');
-          localStorage.setItem('kayal_admin_user', JSON.stringify(adminUser));
-          navigate('/dashboard');
-          return;
-        }
-        throw apiErr;
+      // Authentication is decided by the server only — no client-side fallbacks.
+      const res = await authAPI.login(email.trim().toLowerCase(), password);
+      if (res.data.success && res.data.token) {
+        localStorage.setItem('kayal_admin_token', res.data.token);
+        localStorage.setItem('kayal_admin_user', JSON.stringify(res.data.user));
+        navigate('/dashboard', { replace: true });
+        return;
       }
+      setError('Invalid email or password.');
     } catch (err: unknown) {
-      const e = err as { response?: { data?: { message?: string } } };
-      setError(e.response?.data?.message || 'Invalid email or password. Please use admin@kayaldental.com / Admin@1234');
+      const e = err as { response?: { status?: number; data?: { message?: string } } };
+      const status = e.response?.status;
+      setError(
+        status === 429
+          ? e.response?.data?.message || 'Too many attempts. Please wait and try again.'
+          : status === 401 || status === 400
+            ? 'Invalid email or password.'
+            : 'Unable to reach the server. Please check your connection and try again.'
+      );
     } finally {
       setLoading(false);
     }
@@ -151,7 +137,7 @@ const AdminLoginPage: React.FC = () => {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@kayaldental.com"
+                placeholder="you@clinic.com"
                 style={{
                   width: '100%',
                   padding: '0.75rem 1rem 0.75rem 2.75rem',
@@ -243,8 +229,7 @@ const AdminLoginPage: React.FC = () => {
 
         <div style={{ marginTop: '1.4rem', textAlign: 'center', borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: '1rem' }}>
           <p style={{ fontSize: '0.74rem', color: 'rgba(255,255,255,0.55)', lineHeight: 1.5 }}>
-            Default credentials:<br />
-            <strong style={{ color: '#24E0E1' }}>admin@kayaldental.com</strong> &bull; <strong style={{ color: '#24E0E1' }}>Admin@1234</strong>
+            Authorised clinic staff only. All sign-in attempts are logged.
           </p>
         </div>
       </div>

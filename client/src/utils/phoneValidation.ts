@@ -1,8 +1,15 @@
+import {
+  parsePhoneNumberFromString,
+  AsYouType,
+  type CountryCode,
+} from 'libphonenumber-js';
+
 export interface CountryPhoneConfig {
   id: string;
   code: string;
   country: string;
   flag: string;
+  iso?: CountryCode;
   digitLengths: number[];
   placeholder: string;
   example: string;
@@ -16,6 +23,7 @@ export const COUNTRY_PHONE_LIST: CountryPhoneConfig[] = [
     code: '+91',
     country: 'India',
     flag: '🇮🇳',
+    iso: 'IN',
     digitLengths: [10],
     placeholder: '98765 43210',
     example: '98765 43210',
@@ -817,13 +825,69 @@ export function sanitizePhoneDigits(raw: string, countryCode?: string, expectedL
   return digits;
 }
 
+export const COUNTRY_ISO_MAP: Record<string, CountryCode> = {
+  'India': 'IN',
+  'USA': 'US',
+  'Canada': 'CA',
+  'UK': 'GB',
+  'Australia': 'AU',
+  'UAE': 'AE',
+  'Singapore': 'SG',
+  'Malaysia': 'MY',
+  'Saudi Arabia': 'SA',
+  'Qatar': 'QA',
+  'Oman': 'OM',
+  'Kuwait': 'KW',
+  'Bahrain': 'BH',
+  'Germany': 'DE',
+  'France': 'FR',
+  'New Zealand': 'NZ',
+  'Sri Lanka': 'LK',
+  'Maldives': 'MV',
+  'Bangladesh': 'BD',
+  'Philippines': 'PH',
+  'Indonesia': 'ID',
+  'Thailand': 'TH',
+  'South Africa': 'ZA',
+  'Switzerland': 'CH',
+  'Netherlands': 'NL',
+  'Ireland': 'IE',
+  'Italy': 'IT',
+  'Spain': 'ES',
+  'Sweden': 'SE',
+  'Norway': 'NO',
+  'Denmark': 'DK',
+  'Belgium': 'BE',
+  'Austria': 'AT',
+  'Japan': 'JP',
+  'South Korea': 'KR',
+  'China': 'CN',
+  'Hong Kong': 'HK',
+  'Russia': 'RU',
+  'Brazil': 'BR',
+  'Mexico': 'MX',
+  'Kenya': 'KE',
+  'Nigeria': 'NG',
+  'Egypt': 'EG',
+  'Turkey': 'TR',
+  'Vietnam': 'VN',
+};
+
 export function getCountryConfig(countryIdOrCode: string): CountryPhoneConfig {
   const found = COUNTRY_PHONE_LIST.find(
     (c) => c.id.toLowerCase() === countryIdOrCode.toLowerCase() || c.country.toLowerCase() === countryIdOrCode.toLowerCase() || c.code === countryIdOrCode
   );
-  return found || COUNTRY_PHONE_LIST[0]; // fallback to India
+  const cfg = found || COUNTRY_PHONE_LIST[0]; // fallback to India
+  if (!cfg.iso && COUNTRY_ISO_MAP[cfg.id]) {
+    cfg.iso = COUNTRY_ISO_MAP[cfg.id];
+  }
+  return cfg;
 }
 
+/**
+ * Validates international phone numbers using official Google libphonenumber package (libphonenumber-js)
+ * and formats them into E.164 international standard format.
+ */
 export function validatePhoneNumber(rawPhone: string, countryIdOrCode: string): { isValid: boolean; error?: string; cleanDigits: string; formatted: string } {
   if (!rawPhone || !rawPhone.trim()) {
     return { isValid: false, error: 'Phone number is required.', cleanDigits: '', formatted: '' };
@@ -836,6 +900,48 @@ export function validatePhoneNumber(rawPhone: string, countryIdOrCode: string): 
     return { isValid: false, error: 'Please enter a valid phone number containing digits.', cleanDigits: '', formatted: '' };
   }
 
+  const iso = config.iso || COUNTRY_ISO_MAP[config.id];
+
+  // 1. Validation powered by libphonenumber-js package
+  if (iso) {
+    try {
+      const parsed = parsePhoneNumberFromString(cleanDigits, iso);
+      if (!parsed) {
+        return {
+          isValid: false,
+          error: `Please enter a valid phone number for ${config.country}.`,
+          cleanDigits,
+          formatted: `${config.code} ${cleanDigits}`,
+        };
+      }
+
+      if (!parsed.isPossible()) {
+        const error = cleanDigits.length < Math.min(...config.digitLengths)
+          ? `${config.country} phone number is too short.`
+          : `${config.country} phone number is too long.`;
+        return { isValid: false, error, cleanDigits, formatted: `${config.code} ${cleanDigits}` };
+      }
+
+      if (!parsed.isValid()) {
+        const specificRule = config.validate(cleanDigits);
+        const error = (!specificRule.isValid && specificRule.error)
+          ? specificRule.error
+          : `Invalid mobile number format for ${config.country}.`;
+        return { isValid: false, error, cleanDigits, formatted: `${config.code} ${cleanDigits}` };
+      }
+
+      // Validated successfully by libphonenumber-js!
+      return {
+        isValid: true,
+        cleanDigits,
+        formatted: parsed.formatInternational(),
+      };
+    } catch {
+      // Fallback to internal config validation if parser encounters unexpected edge case
+    }
+  }
+
+  // 2. Fallback / Other international numbers
   const result = config.validate(cleanDigits);
   const dialPrefix = config.code === '+' ? '+' : `${config.code} `;
 
@@ -845,6 +951,15 @@ export function validatePhoneNumber(rawPhone: string, countryIdOrCode: string): 
     cleanDigits,
     formatted: `${dialPrefix}${cleanDigits}`,
   };
+}
+
+/**
+ * Live formats phone numbers as user types using libphonenumber-js AsYouType
+ */
+export function formatAsYouType(rawDigits: string, countryIdOrCode?: string): string {
+  const config = countryIdOrCode ? getCountryConfig(countryIdOrCode) : undefined;
+  const iso = config ? (config.iso || COUNTRY_ISO_MAP[config.id]) : undefined;
+  return new AsYouType(iso).input(rawDigits);
 }
 
 export function validateEmail(email: string): { isValid: boolean; error?: string } {
@@ -894,7 +1009,12 @@ export function validateFiles(files: File[]): { isValid: boolean; error?: string
     return { isValid: false, error: 'Maximum 5 files allowed.' };
   }
   const maxSizeBytes = 5 * 1024 * 1024; // 5MB
+  const allowedType = /^(image\/(jpeg|png|gif|webp|heic|heif)|application\/pdf)$/i;
+  const allowedExt = /\.(jpe?g|png|gif|webp|heic|heif|pdf)$/i;
   for (const file of files) {
+    if (!allowedType.test(file.type) && !allowedExt.test(file.name)) {
+      return { isValid: false, error: `"${file.name}" is not supported. Please attach photos (JPG, PNG, WEBP) or PDF reports.` };
+    }
     if (file.size > maxSizeBytes) {
       return { isValid: false, error: `File "${file.name}" exceeds the 5MB size limit.` };
     }

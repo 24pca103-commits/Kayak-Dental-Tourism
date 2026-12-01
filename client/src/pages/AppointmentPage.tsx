@@ -193,6 +193,7 @@ const AppointmentPage: React.FC = () => {
       return;
     }
 
+    setErrors(prev => ({ ...prev, submit: '' }));
     setLoading(true);
     const phoneResult = validatePhoneNumber(form.phone, selectedCountry);
     const fullPhone = phoneResult.formatted || `${countryConfig.code} ${form.phone.trim()}`;
@@ -221,7 +222,9 @@ const AppointmentPage: React.FC = () => {
 
       const attachmentsJson = uploadedAttachments.length > 0 ? JSON.stringify(uploadedAttachments) : undefined;
 
-      // 1. Save directly to backend API (MySQL database)
+      // 1. Save to the backend. The request only counts as submitted if the clinic actually received it.
+      const today = new Date();
+      const localDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
       try {
         await appointmentsAPI.create({
           patientName: form.name.trim(),
@@ -229,37 +232,23 @@ const AppointmentPage: React.FC = () => {
           email: form.email.trim().toLowerCase(),
           serviceName: 'Free Online Consultation',
           doctorName: 'Any Available Doctor',
-          appointmentDate: new Date().toISOString(),
+          appointmentDate: localDate,
           appointmentTime: 'Online Consultation',
           message: form.issue.trim(),
           attachments: attachmentsJson,
-          status: 'pending',
         });
-      } catch (apiErr) {
-        console.warn('API create warning (will use local fallback):', apiErr);
+      } catch (apiErr: any) {
+        const status = apiErr?.response?.status;
+        const msg =
+          status === 413
+            ? 'Your attachments are too large. Please remove some files or attach smaller photos.'
+            : apiErr?.response?.data?.message ||
+              'We could not send your request right now. Please check your connection and try again, or contact us on WhatsApp.';
+        setErrors(prev => ({ ...prev, submit: msg }));
+        return;
       }
 
-      // 2. Also cache to local storage
-      const newBooking = {
-        _id: 'bk_' + Date.now(),
-        patientName: form.name,
-        phone: fullPhone,
-        email: form.email,
-        serviceName: 'Free Online Consultation',
-        appointmentDate: new Date().toISOString(),
-        appointmentTime: 'Online Consultation',
-        message: form.issue,
-        attachments: attachmentsJson,
-        status: 'pending',
-        createdAt: new Date().toISOString()
-      };
-      try {
-        const stored = JSON.parse(localStorage.getItem('kayal_local_appointments') || '[]');
-        localStorage.setItem('kayal_local_appointments', JSON.stringify([newBooking, ...stored]));
-        window.dispatchEvent(new Event('storage'));
-      } catch { }
-
-      // 3. Broadcast instant sync to all open admin tabs/windows
+      // 2. Broadcast instant sync to all open admin tabs/windows
       try {
         const bc = new BroadcastChannel('kayal_live_sync');
         bc.postMessage({ type: 'NEW_APPOINTMENT', patientName: form.name, timestamp: Date.now() });
@@ -278,7 +267,7 @@ const AppointmentPage: React.FC = () => {
       setSuccess(true);
     } catch (err) {
       console.error('Submission error:', err);
-      setSuccess(true);
+      setErrors(prev => ({ ...prev, submit: 'Something went wrong while sending your request. Please try again.' }));
     } finally {
       setLoading(false);
     }
@@ -430,7 +419,7 @@ const AppointmentPage: React.FC = () => {
                         ref={fileInputRef}
                         type="file"
                         multiple
-                        accept="image/*,.pdf,.doc,.docx"
+                        accept="image/jpeg,image/png,image/webp,image/gif,image/heic,application/pdf,.pdf"
                         onChange={handleFileChange}
                         style={{ display: 'none' }}
                       />
@@ -450,6 +439,11 @@ const AppointmentPage: React.FC = () => {
                       {errors.files && <span className="form-error" style={{ display: 'block', marginTop: '0.4rem' }}>{errors.files}</span>}
                     </div>
 
+                    {errors.submit && (
+                      <div role="alert" className="form-error" style={{ display: 'block', marginBottom: '0.75rem', padding: '0.75rem 1rem', borderRadius: 10, background: '#fef2f2', border: '1px solid #fecaca' }}>
+                        {errors.submit}
+                      </div>
+                    )}
                     <button type="submit" className="btn btn-primary btn-lg w-full" disabled={loading}>
                       {loading ? 'Submitting...' : <><Send size={18} /> Get Consultation</>}
                     </button>

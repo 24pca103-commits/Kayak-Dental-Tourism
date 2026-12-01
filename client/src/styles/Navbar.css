@@ -172,7 +172,8 @@
   right: 0;
 }
 
-.navbar__menu-item-wrap:hover > .navbar__dropdown {
+.navbar__menu-item-wrap:hover > .navbar__dropdown,
+.navbar__menu-item-wrap:focus-within > .navbar__dropdown {
   opacity: 1;
   visibility: visible;
   transform: translateY(0);
@@ -197,7 +198,8 @@
   transform: translateX(-50%) translateY(10px);
 }
 
-.navbar__menu-item-wrap:hover > .navbar__dropdown--two-col {
+.navbar__menu-item-wrap:hover > .navbar__dropdown--two-col,
+.navbar__menu-item-wrap:focus-within > .navbar__dropdown--two-col {
   transform: translateX(-50%) translateY(0);
 }
 

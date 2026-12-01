@@ -1,10 +1,19 @@
 import { Request, Response } from 'express';
+import crypto from 'crypto';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
 import prisma, { isDbOnline } from '../config/prisma';
 import { sendConfirmationEmail, sendStatusNotificationEmail } from '../services/emailService';
 import { uploadToCloudinary, isCloudinaryConfigured } from '../config/cloudinary';
+import {
+  cleanStr,
+  isValidEmail,
+  isValidPhone,
+  isSafeAttachmentUrl,
+  todayInIST,
+  DATE_RE,
+} from '../middleware/security';
 
 export const ALLOWED_STATUS_TRANSITIONS: Record<string, string[]> = {
   pending: ['rescheduled', 'confirmed', 'cancelled'],
@@ -122,22 +131,46 @@ if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
 
+// Patient uploads: photos, X-rays/PDF reports and review videos only.
+const ALLOWED_UPLOAD_EXT = /^\.(jpe?g|png|gif|webp|heic|heif|pdf|mp4|webm|mov|m4v|mkv|avi|3gp|ogv|flv|wmv|ts)$/i;
+const ALLOWED_UPLOAD_MIME = /^(image\/(jpeg|png|gif|webp|heic|heif)|application\/pdf|video\/[a-z0-9.+-]+)$/i;
+
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => {
     cb(null, uploadsDir);
   },
   filename: (_req, file, cb) => {
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
-    const ext = path.extname(file.originalname);
-    const baseName = path.basename(file.originalname, ext).replace(/[^a-zA-Z0-9_-]/g, '_');
+    const uniqueSuffix = Date.now() + '-' + crypto.randomBytes(6).toString('hex');
+    const ext = path.extname(file.originalname).toLowerCase();
+    const baseName = path.basename(file.originalname, path.extname(file.originalname))
+      .replace(/[^a-zA-Z0-9_-]/g, '_')
+      .slice(0, 60);
     cb(null, `${baseName}-${uniqueSuffix}${ext}`);
   },
 });
 
 export const upload = multer({
   storage,
-  limits: { fileSize: 100 * 1024 * 1024 }, // 100MB limit per file
+  limits: { fileSize: 100 * 1024 * 1024, files: 5 }, // 100MB per file (review videos)
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname);
+    const genericVideo =
+      /^\.(mp4|webm|mov|m4v|mkv|avi|3gp|ogv|flv|wmv|ts)$/i.test(ext) &&
+      (!file.mimetype || file.mimetype === 'application/octet-stream');
+    if (ALLOWED_UPLOAD_EXT.test(ext) && (ALLOWED_UPLOAD_MIME.test(file.mimetype) || genericVideo)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only images, PDF reports and video files can be uploaded.'));
+    }
+  },
 });
+
+const VALID_STATUSES = ['pending', 'confirmed', 'rescheduled', 'completed', 'cancelled'] as const;
+
+/** Normalise a slot label for conflict comparison ("10:00 am" === "10:00 AM"). */
+const slotKey = (t: string) => t.replace(/\s+/g, ' ').trim().toUpperCase();
+/** Bookings without a concrete clock time (e.g. online consultation requests) never conflict. */
+const isClockSlot = (t: string) => /^\d{1,2}:\d{2}\s?(AM|PM)?$/i.test(t.trim());
 
 export const uploadAppointmentFiles = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -184,14 +217,14 @@ export const uploadAppointmentFiles = async (req: Request, res: Response): Promi
     res.json({ success: true, files: uploaded });
   } catch (error) {
     console.error('uploadAppointmentFiles error:', error);
-    res.status(500).json({ success: false, message: 'File upload failed', error });
+    res.status(500).json({ success: false, message: 'File upload failed' });
   }
 };
 
 export const getAppointments = async (req: Request, res: Response): Promise<void> => {
   const { status, date, doctorName, serviceName, page = 1, limit = 100 } = req.query;
-  const take = Number(limit) || 100;
-  const skip = (Number(page) - 1) * take;
+  const take = Math.min(Math.max(Number(limit) || 100, 1), 500);
+  const skip = (Math.max(Number(page) || 1, 1) - 1) * take;
 
   const returnFromDisk = () => {
     let list = loadAppointmentsFromDisk();
@@ -298,53 +331,118 @@ export const getAppointmentStats = async (_req: Request, res: Response): Promise
 
 export const createAppointment = async (req: Request, res: Response): Promise<void> => {
   try {
-    const {
+    // NOTE: `status` and `adminNote` are intentionally NOT read from the public request —
+    // a patient must never be able to self-confirm a booking or write admin notes.
+    const body = req.body || {};
+    const patientName = cleanStr(body.patientName, 100);
+    const phone = cleanStr(body.phone, 30);
+    const email = cleanStr(body.email, 254).toLowerCase();
+    const serviceName = cleanStr(body.serviceName, 120) || 'General Dental Consultation';
+    const doctorName = cleanStr(body.doctorName, 120) || 'Any Available Doctor';
+    const appointmentTime = cleanStr(body.appointmentTime, 40) || '10:00 AM';
+    const message = cleanStr(body.message, 2000);
+
+    const errors: string[] = [];
+    if (patientName.length < 2 || !/^[\p{L}\p{M}][\p{L}\p{M}\s.'-]*$/u.test(patientName)) {
+      errors.push('Please enter a valid full name (letters only).');
+    }
+    if (!isValidPhone(phone)) errors.push('Please enter a valid phone number.');
+    if (!isValidEmail(email)) errors.push('Please enter a valid email address.');
+
+    // Date: YYYY-MM-DD, not in the past, at most one year ahead
+    const rawDate = cleanStr(body.appointmentDate, 40);
+    const dateStr = rawDate ? rawDate.split('T')[0] : todayInIST();
+    const today = todayInIST();
+    if (!DATE_RE.test(dateStr) || isNaN(new Date(`${dateStr}T00:00:00.000Z`).getTime())) {
+      errors.push('Please choose a valid appointment date.');
+    } else {
+      const maxDate = new Date(`${today}T00:00:00.000Z`);
+      maxDate.setUTCFullYear(maxDate.getUTCFullYear() + 1);
+      // Allow "yesterday" in UTC terms to tolerate timezone differences of the visitor's browser.
+      const minDate = new Date(`${today}T00:00:00.000Z`);
+      minDate.setUTCDate(minDate.getUTCDate() - 1);
+      const d = new Date(`${dateStr}T00:00:00.000Z`);
+      if (d < minDate) errors.push('Appointment date cannot be in the past.');
+      if (d > maxDate) errors.push('Appointments can be booked up to one year in advance.');
+    }
+
+    // Attachments: at most 5, each a safe URL / data URL
+    let attachmentsStr: string | null = null;
+    if (body.attachments) {
+      let list: unknown = body.attachments;
+      if (typeof list === 'string') {
+        try {
+          list = JSON.parse(list);
+        } catch {
+          list = null;
+        }
+      }
+      if (!Array.isArray(list) || list.length > 5) {
+        errors.push('Invalid attachments (maximum 5 files).');
+      } else {
+        const cleaned = list
+          .filter((a: any) => a && isSafeAttachmentUrl(a.url))
+          .map((a: any) => ({
+            name: cleanStr(a.name, 150) || 'attachment',
+            url: String(a.url),
+            size: Number(a.size) || undefined,
+            type: cleanStr(a.type, 80) || undefined,
+          }));
+        if (cleaned.length !== list.length) errors.push('Only images, PDF reports and videos can be attached.');
+        attachmentsStr = cleaned.length ? JSON.stringify(cleaned) : null;
+      }
+    }
+
+    if (errors.length) {
+      res.status(400).json({ success: false, message: errors[0], errors });
+      return;
+    }
+
+    const appointmentDateObj = new Date(`${dateStr}T00:00:00.000Z`);
+
+    // Prevent double-booking of a concrete clock slot on the same day.
+    if (isClockSlot(appointmentTime)) {
+      const key = slotKey(appointmentTime);
+      let taken = loadAppointmentsFromDisk().some(
+        (a) => a.status !== 'cancelled' && a.appointmentDate?.startsWith(dateStr) && slotKey(a.appointmentTime || '') === key
+      );
+      if (!taken && isDbOnline()) {
+        try {
+          const existing = await prisma.appointment.findMany({
+            where: {
+              appointmentDate: appointmentDateObj,
+              status: { not: 'cancelled' },
+            },
+            select: { appointmentTime: true },
+          });
+          taken = existing.some((a) => slotKey(a.appointmentTime) === key);
+        } catch {
+          // DB check is best-effort; disk check above already ran.
+        }
+      }
+      if (taken) {
+        res.status(409).json({
+          success: false,
+          message: 'This time slot has just been booked. Please choose another time.',
+        });
+        return;
+      }
+    }
+
+    const uniqueNumericId = Date.now();
+    const newAppointment: AppointmentItem = {
+      _id: 'bk_' + uniqueNumericId + crypto.randomBytes(2).toString('hex'),
+      id: uniqueNumericId,
       patientName,
       phone,
       email,
       serviceName,
       doctorName,
-      appointmentDate,
+      appointmentDate: appointmentDateObj.toISOString(),
       appointmentTime,
       message,
-      status,
-      adminNote,
-      attachments,
-    } = req.body;
-
-    if (!patientName || !phone || !email) {
-      res.status(400).json({ success: false, message: 'Patient name, phone, and email are required' });
-      return;
-    }
-
-    // Process date
-    let appointmentDateObj = new Date();
-    if (appointmentDate) {
-      const dateStr = typeof appointmentDate === 'string' && appointmentDate.includes('T')
-        ? appointmentDate.split('T')[0]
-        : String(appointmentDate);
-      appointmentDateObj = new Date(`${dateStr}T00:00:00.000Z`);
-    }
-
-    let attachmentsStr: string | null = null;
-    if (attachments) {
-      attachmentsStr = typeof attachments === 'object' ? JSON.stringify(attachments) : String(attachments);
-    }
-
-    const uniqueNumericId = Date.now();
-    const newAppointment: AppointmentItem = {
-      _id: 'bk_' + uniqueNumericId,
-      id: uniqueNumericId,
-      patientName: String(patientName).trim(),
-      phone: String(phone).trim(),
-      email: String(email).trim().toLowerCase(),
-      serviceName: serviceName ? String(serviceName).trim() : 'General Dental Consultation',
-      doctorName: doctorName ? String(doctorName).trim() : 'Any Available Doctor',
-      appointmentDate: appointmentDateObj.toISOString(),
-      appointmentTime: appointmentTime ? String(appointmentTime).trim() : '10:00 AM',
-      message: message ? String(message).trim() : '',
-      status: (status as any) || 'pending',
-      adminNote: adminNote ? String(adminNote).trim() : '',
+      status: 'pending',
+      adminNote: '',
       attachments: attachmentsStr,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -397,7 +495,7 @@ export const createAppointment = async (req: Request, res: Response): Promise<vo
     });
   } catch (error) {
     console.error('createAppointment error:', error);
-    res.status(500).json({ success: false, message: 'Failed to book appointment', error });
+    res.status(500).json({ success: false, message: 'Failed to book appointment. Please try again.' });
   }
 };
 
@@ -413,8 +511,19 @@ export const updateAppointment = async (req: Request, res: Response): Promise<vo
 
     const existing = index !== -1 ? list[index] : null;
 
-    const { status, adminNote, attachments, appointmentDate, appointmentTime } = req.body;
+    const { status, attachments, appointmentDate } = req.body || {};
+    const adminNote = req.body?.adminNote !== undefined ? cleanStr(req.body.adminNote, 2000) : undefined;
+    const appointmentTime = req.body?.appointmentTime !== undefined ? cleanStr(req.body.appointmentTime, 40) : undefined;
     const updateData: any = {};
+
+    if (status !== undefined && !VALID_STATUSES.includes(status)) {
+      res.status(400).json({ success: false, message: 'Invalid appointment status' });
+      return;
+    }
+    if (appointmentDate !== undefined && isNaN(new Date(appointmentDate).getTime())) {
+      res.status(400).json({ success: false, message: 'Invalid appointment date' });
+      return;
+    }
 
     if (existing) {
       // Enforce sequential status order
@@ -486,7 +595,7 @@ export const updateAppointment = async (req: Request, res: Response): Promise<vo
     res.status(404).json({ success: false, message: 'Appointment not found' });
   } catch (error) {
     console.error('updateAppointment error:', error);
-    res.status(400).json({ success: false, message: 'Failed to update appointment', error });
+    res.status(400).json({ success: false, message: 'Failed to update appointment' });
   }
 };
 
@@ -556,6 +665,6 @@ export const getBookedSlots = async (req: Request, res: Response): Promise<void>
     res.json({ success: true, bookedTimes });
   } catch (error) {
     console.error('getBookedSlots error:', error);
-    res.status(500).json({ success: false, message: 'Failed to fetch booked slots', error });
+    res.status(500).json({ success: false, message: 'Failed to fetch booked slots' });
   }
 };

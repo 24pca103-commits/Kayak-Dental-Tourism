@@ -138,7 +138,7 @@ const Footer: React.FC = () => {
                 <li><Link to="/contact#locations" className="footer__link" onClick={() => handleLinkClick('/contact#locations')}>Clinic Locations</Link></li>
                 <li><a href="https://maps.app.goo.gl/GPBrH5RUoKgdUdGX7" target="_blank" rel="noopener noreferrer" className="footer__link">Thudiyalur Map ↗</a></li>
                 <li><a href="https://linktr.ee/kayaldental" target="_blank" rel="noopener noreferrer" className="footer__link">Linktree Hub ↗</a></li>
-                <li><Link to="/appointment" className="footer__link" onClick={() => handleLinkClick('/appointment')}>Book Consultation</Link></li>
+                <li><Link to="/book-appointment" className="footer__link" onClick={() => handleLinkClick('/book-appointment')}>Book Consultation</Link></li>
               </ul>
 
               <a
@@ -189,8 +189,8 @@ const Footer: React.FC = () => {
         <div className="footer__bottom">
           <p>© {currentYear} Kayal Dental Tourism. All Rights Reserved.</p>
           <div className="footer__bottom-links">
-            <Link to="/privacy-policy" className="footer__bottom-link">Privacy Policy</Link>
-            <Link to="/terms" className="footer__bottom-link">Terms of Service</Link>
+            <Link to="/faqs" className="footer__bottom-link">FAQs</Link>
+            <Link to="/contact" className="footer__bottom-link">Contact</Link>
           </div>
         </div>
       </div>

@@ -17,8 +17,13 @@ const router = Router();
 router.post('/upload', (req, res, next) => {
   upload.array('files', 5)(req, res, (err) => {
     if (err) {
-      console.warn('Multer upload notice:', err.message || err);
-      return res.status(200).json({ success: true, files: [], message: 'Local fallback active' });
+      const message =
+        err.code === 'LIMIT_FILE_SIZE'
+          ? 'File is too large (maximum 100MB).'
+          : err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE'
+            ? 'You can upload up to 5 files at a time.'
+            : err.message || 'File upload failed.';
+      return res.status(400).json({ success: false, files: [], message });
     }
     next();
   });

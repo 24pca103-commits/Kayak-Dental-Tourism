@@ -314,6 +314,8 @@ const ServiceDetailPage: React.FC = () => {
   useEffect(() => {
     if (!slug) return;
     setLoading(true);
+    setService(null); // don't show the previous service while the next one loads
+    setOpenFaq(null);
 
     const demo = SLUG_DATA[slug];
 

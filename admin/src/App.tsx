@@ -5,10 +5,10 @@ import AdminLoginPage from './pages/AdminLoginPage';
 import AdminAppointments from './pages/AdminAppointments';
 import AdminDashboard from './pages/AdminDashboard';
 import AdminFeedback from './pages/AdminFeedback';
+import { hasValidSession } from './utils/auth';
 
 const RequireAuth: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const token = localStorage.getItem('kayal_admin_token');
-  if (!token) return <Navigate to="/login" replace />;
+  if (!hasValidSession()) return <Navigate to="/login" replace />;
   return <>{children}</>;
 };
 

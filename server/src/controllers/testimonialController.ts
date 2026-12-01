@@ -157,7 +157,8 @@ export const createTestimonial = async (req: Request, res: Response): Promise<vo
     res.status(201).json({ success: true, data: formatTestimonial(newTestimonial) });
   } catch (error: any) {
     console.error('createTestimonial error:', error);
-    res.status(400).json({ success: false, message: 'Failed to create testimonial', error: error?.message || String(error) });
+    res.status(400).json({ success: false, message: 'Failed to create testimonial' });
+    console.error('[Controller error]', error);
   }
 };
 
@@ -201,7 +202,8 @@ export const updateTestimonial = async (req: Request, res: Response): Promise<vo
     res.json({ success: true, data: formatTestimonial(updated) });
   } catch (error: any) {
     console.error('updateTestimonial error:', error);
-    res.status(400).json({ success: false, message: 'Failed to update testimonial', error: error?.message || String(error) });
+    res.status(400).json({ success: false, message: 'Failed to update testimonial' });
+    console.error('[Controller error]', error);
   }
 };
 
@@ -225,6 +227,7 @@ export const deleteTestimonial = async (req: Request, res: Response): Promise<vo
     res.json({ success: true, message: 'Testimonial deleted' });
   } catch (error: any) {
     console.error('deleteTestimonial error:', error);
-    res.status(500).json({ success: false, message: 'Server error', error: error?.message || String(error) });
+    res.status(500).json({ success: false, message: 'Server error' });
+    console.error('[Controller error]', error);
   }
 };

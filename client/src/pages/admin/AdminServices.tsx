@@ -121,7 +121,7 @@ const AdminServices: React.FC = () => {
                 <label className="form-label">Full Description</label>
                 <textarea className="form-input" rows={4} value={form.description} onChange={e => setForm(p => ({ ...p, description: e.target.value }))} />
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))', gap: '1rem' }}>
                 <div className="form-group">
                   <label className="form-label">Duration</label>
                   <input className="form-input" placeholder="e.g. 1–2 hours" value={form.duration} onChange={e => setForm(p => ({ ...p, duration: e.target.value }))} />

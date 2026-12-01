@@ -7,3 +7,7 @@ dist/
 uploads/
 *.log
 .DS_Store
+
+# Environment files with real secrets
+.env.*
+!.env.example

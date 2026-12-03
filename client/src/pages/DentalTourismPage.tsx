@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import { SITE_VIDEOS, videoPoster } from '../config/siteVideos';
 import {
   Plane,
   MapPin,
@@ -31,10 +32,10 @@ interface VideoTestimonial {
 }
 
 const STATIC_VIDEO_TESTIMONIALS: VideoTestimonial[] = [
-  { id: 'dt_1', name: 'Prashansa Meyn', country: 'International Patient', tag: 'Root Canals & Crowns', videoUrl: '/assets/4.mp4' },
-  { id: 'dt_2', name: 'Michael Hansen', country: 'International Patient', tag: 'Root Canals & Dental Checkup', videoUrl: '/assets/3.mp4' },
-  { id: 'dt_3', name: 'Anitha', country: 'International Patient', tag: 'Dental Implants & Smile Makeover', videoUrl: '/assets/Kayal Dental - Client Review 1.mp4' },
-  { id: 'dt_4', name: 'Marcus Tan', country: 'International Patient', tag: 'Full Mouth Rehabilitation', videoUrl: '/assets/Kayal Dental- Client Review 2.mp4' },
+  { id: 'dt_1', name: 'Prashansa Meyn', country: 'International Patient', tag: 'Root Canals & Crowns', videoUrl: SITE_VIDEOS.review4 },
+  { id: 'dt_2', name: 'Michael Hansen', country: 'International Patient', tag: 'Root Canals & Dental Checkup', videoUrl: SITE_VIDEOS.review3 },
+  { id: 'dt_3', name: 'Anitha', country: 'International Patient', tag: 'Dental Implants & Smile Makeover', videoUrl: SITE_VIDEOS.clientReview1 },
+  { id: 'dt_4', name: 'Marcus Tan', country: 'International Patient', tag: 'Full Mouth Rehabilitation', videoUrl: SITE_VIDEOS.clientReview2 },
 ];
 
 const costData = [
@@ -609,6 +610,7 @@ const DentalTourismPage: React.FC = () => {
                         {v.videoUrl ? (
                           <video
                             src={v.videoUrl}
+                            poster={videoPoster(v.videoUrl)}
                             autoPlay
                             loop
                             muted

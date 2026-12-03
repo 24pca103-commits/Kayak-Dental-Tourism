@@ -743,7 +743,7 @@ const AdminFeedback: React.FC = () => {
                   />
                 ) : (
                   <div style={{ color: 'rgba(255,255,255,0.7)', padding: '2rem', textAlign: 'center' }}>
-                    Loading video stream...
+                    Loading video...
                   </div>
                 )}
               </div>

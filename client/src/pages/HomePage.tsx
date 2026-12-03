@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import { SITE_VIDEOS, videoPoster } from '../config/siteVideos';
 import {
   ArrowRight, Globe, Target, Heart, Sparkles, Award, ShieldCheck, ChevronLeft, ChevronRight, BookOpen, Eye
 } from 'lucide-react';
@@ -23,76 +24,76 @@ const ALL_TREATMENTS = [
     title: 'Dental Implants',
     desc: 'Permanent titanium tooth replacements that look, feel, and function 100% naturally.',
     slug: 'dental-implants',
-    img: '/assets/about-clinic-real.jpg',
+    img: '/assets/about-clinic-real.webp',
   },
   {
     title: 'Full Mouth Rehabilitation',
     desc: 'Complete smile restoration combining implants, crowns, and digital 3D smile design.',
     slug: 'full-mouth-rehabilitation',
-    img: '/assets/treatment-2-rehab.jpg',
+    img: '/assets/treatment-2-rehab.webp',
   },
   {
     title: 'Cosmetic Dentistry',
     desc: 'Transform your smile with porcelain veneers, smile makeovers, and whitening.',
     slug: 'cosmetic-dentistry',
-    img: '/assets/treatment-3-cosmetic.png',
+    img: '/assets/treatment-3-cosmetic.webp',
   },
   {
     title: 'Crowns & Bridges',
     desc: 'Premium Zirconia and PFM restorations engineered for maximum strength.',
     slug: 'crowns-and-bridges',
-    img: '/assets/treatment-4-crowns.jpg',
+    img: '/assets/treatment-4-crowns.webp',
   },
   {
     title: 'Root Canal Treatment',
     desc: 'Painless single-visit endodontic therapy designed to save your natural teeth.',
     slug: 'root-canal-treatment',
-    img: '/assets/treatment-5-root-canal.jpg',
+    img: '/assets/treatment-5-root-canal.webp',
   },
   {
     title: 'Orthodontics',
     desc: 'Straighten teeth discreetly using clear aligners or traditional ceramic braces.',
     slug: 'orthodontics',
-    img: '/assets/treatment-6-orthodontics.png',
+    img: '/assets/treatment-6-orthodontics.webp',
   },
   {
     title: 'Oral & Maxillofacial Surgery',
     desc: 'Expert surgical solutions for complex wisdom teeth, jaw, and facial conditions.',
     slug: 'oral-surgery',
-    img: '/assets/treatment-7-oral-surgery.jpg',
+    img: '/assets/treatment-7-oral-surgery.webp',
   },
   {
     title: 'Pediatric Dentistry',
     desc: 'Gentle, painless, and fun dental care tailored specifically for children.',
     slug: 'pediatric-dentistry',
-    img: '/assets/treatment-8-pediatric-child.jpg',
+    img: '/assets/treatment-8-pediatric-child.webp',
   },
 ];
 
 const HOME_VIDEOS = [
   {
-    videoSrc: '/assets/4.mp4',
+    videoSrc: SITE_VIDEOS.review4,
     name: 'Prashansa Meyn',
     location: 'International Patient',
     tag: 'Root Canals & Crowns',
     stars: 5,
   },
   {
-    videoSrc: '/assets/3.mp4',
+    videoSrc: SITE_VIDEOS.review3,
     name: 'Tony',
     location: 'International Patient',
     tag: 'Root Canals & Dental Checkup',
     stars: 5,
   },
   {
-    videoSrc: '/assets/Kayal Dental - Client Review 1.mp4',
+    videoSrc: SITE_VIDEOS.clientReview1,
     name: 'Anitha',
     location: 'International Patient',
     tag: 'Dental Implants & Smile Makeover',
     stars: 5,
   },
   {
-    videoSrc: '/assets/Kayal Dental- Client Review 2.mp4',
+    videoSrc: SITE_VIDEOS.clientReview2,
     name: 'Marcus Tan',
     location: 'International Patient',
     tag: 'Full Mouth Rehabilitation',
@@ -300,7 +301,7 @@ const HomePage: React.FC = () => {
 
               <div className="hero-3d-wrapper hero-3d-wrapper--clickable" onClick={() => navigate('/dental-tourism')}>
                 <img
-                  src="/assets/hero-3d-tooth.jpg"
+                  src="/assets/hero-3d-tooth.webp"
                   alt="Kayal Dental Tourism Excellence"
                   className="hero-3d-img"
                 />
@@ -430,9 +431,11 @@ const HomePage: React.FC = () => {
                 </div>
 
                 <img
-                  src="/assets/about-doctor-founder.jpeg"
+                  src="/assets/about-doctor-founder.webp"
                   alt="Dr. V.Sahaana - Founder &amp; Chief Dental Surgeon"
                   className="founder-card__img"
+                  loading="lazy"
+                  decoding="async"
                 />
 
                 {/* Bottom info INSIDE the card */}
@@ -580,7 +583,7 @@ const HomePage: React.FC = () => {
             <div className="why-us-v4__visual">
               <div className="why-us-v4__img-box" style={{ borderRadius: '24px', overflow: 'hidden', boxShadow: '0 20px 50px rgba(69,18,113,0.18)', border: '2.5px solid rgba(36,224,225,0.4)', background: '#ffffff', cursor: 'pointer' }} onClick={() => navigate('/dental-tourism')}>
                 <img
-                  src="/assets/why-india-doctor-checkup.jpg"
+                  src="/assets/why-india-doctor-checkup.webp"
                   alt="Why India for Dental Care - Incredible India"
                   className="why-us-v4__doc-img"
                   loading="lazy"
@@ -701,6 +704,7 @@ const HomePage: React.FC = () => {
                         <div style={{ position: 'relative', width: '100%', aspectRatio: '16/9', borderRadius: '14px', overflow: 'hidden', background: '#000000', marginBottom: '0.85rem' }}>
                           <video
                             src={item.videoSrc}
+                            poster={videoPoster(item.videoSrc)}
                             controls
                             playsInline
                             preload="metadata"
@@ -780,7 +784,7 @@ const HomePage: React.FC = () => {
               onClick={() => navigate('/online-consultation')}
             >
               <div className="travel-step-card__img-header">
-                <img src="/assets/travel-step-1-evisa.png" alt="Online Consultation & E-Visa" className="travel-step-card__top-img" loading="lazy" decoding="async" />
+                <img src="/assets/travel-step-1-evisa.webp" alt="Online Consultation & E-Visa" className="travel-step-card__top-img" loading="lazy" decoding="async" />
                 <div className="travel-step-card__num">01</div>
               </div>
               <div className="travel-step-card__content">
@@ -803,7 +807,7 @@ const HomePage: React.FC = () => {
               onClick={() => navigate('/patient-resources#pickup')}
             >
               <div className="travel-step-card__img-header">
-                <img src="/assets/travel-step-2-airport.jpg" alt="VIP Airport Pickup & Hotel Stay" className="travel-step-card__top-img" loading="lazy" decoding="async" />
+                <img src="/assets/travel-step-2-airport.webp" alt="VIP Airport Pickup & Hotel Stay" className="travel-step-card__top-img" loading="lazy" decoding="async" />
                 <div className="travel-step-card__num">02</div>
               </div>
               <div className="travel-step-card__content">
@@ -826,7 +830,7 @@ const HomePage: React.FC = () => {
               onClick={() => navigate('/services')}
             >
               <div className="travel-step-card__img-header">
-                <img src="/assets/travel-step-3-care.png" alt="World-Class Dental Care" className="travel-step-card__top-img" loading="lazy" decoding="async" />
+                <img src="/assets/travel-step-3-care.webp" alt="World-Class Dental Care" className="travel-step-card__top-img" loading="lazy" decoding="async" />
                 <div className="travel-step-card__num">03</div>
               </div>
               <div className="travel-step-card__content">
@@ -849,7 +853,7 @@ const HomePage: React.FC = () => {
               onClick={() => navigate('/patient-resources#tips')}
             >
               <div className="travel-step-card__img-header">
-                <img src="/assets/travel-step-4-adiyogi.png" alt="Vacation & Sightseeing Recovery" className="travel-step-card__top-img" loading="lazy" decoding="async" />
+                <img src="/assets/travel-step-4-adiyogi.webp" alt="Vacation & Sightseeing Recovery" className="travel-step-card__top-img" loading="lazy" decoding="async" />
                 <div className="travel-step-card__num">04</div>
               </div>
               <div className="travel-step-card__content">

@@ -11,3 +11,6 @@ uploads/
 # Environment files with real secrets
 .env.*
 !.env.example
+
+# InMotion deployment packages
+deploy-build/

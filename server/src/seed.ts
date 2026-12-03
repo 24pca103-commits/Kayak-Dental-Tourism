@@ -7,7 +7,11 @@ import { findFfmpeg } from './services/media';
 
 dotenv.config();
 
-/** Create the admin user from ADMIN_EMAIL / ADMIN_PASSWORD (never a hardcoded default). */
+/**
+ * Create the admin user from ADMIN_EMAIL / ADMIN_PASSWORD (never a hardcoded default),
+ * and keep its password in sync with the environment: .env is the only place the admin
+ * password is managed, so changing ADMIN_PASSWORD and restarting the app takes effect.
+ */
 const seedAdmin = async () => {
   const adminEmail = (process.env.ADMIN_EMAIL || '').toLowerCase().trim();
   const adminPassword = process.env.ADMIN_PASSWORD || '';
@@ -15,7 +19,8 @@ const seedAdmin = async () => {
     console.log('ℹ️  ADMIN_EMAIL / ADMIN_PASSWORD not set — skipping admin seed.');
     return;
   }
-  if ((await prisma.user.count({ where: { email: adminEmail } })) === 0) {
+  const existing = await prisma.user.findUnique({ where: { email: adminEmail } });
+  if (!existing) {
     await prisma.user.create({
       data: {
         name: process.env.ADMIN_NAME || 'Admin',
@@ -25,6 +30,17 @@ const seedAdmin = async () => {
       },
     });
     console.log(`👤 Admin user seeded: ${adminEmail}`);
+    return;
+  }
+  const matches = /^\$2[aby]\$\d{2}\$/.test(existing.password)
+    ? await bcrypt.compare(adminPassword, existing.password)
+    : existing.password === adminPassword;
+  if (!matches) {
+    await prisma.user.update({
+      where: { id: existing.id },
+      data: { password: await bcrypt.hash(adminPassword, 12), role: 'admin' },
+    });
+    console.log(`🔑 Admin password updated from ADMIN_PASSWORD: ${adminEmail}`);
   }
 };
 

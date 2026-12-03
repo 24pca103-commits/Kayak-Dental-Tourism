@@ -879,7 +879,7 @@ select {
   height: 100% !important;
   right: 0 !important;
   width: min(850px, 58vw) !important;
-  background-image: url('/assets/banner-contact-collage.jpg') !important;
+  background-image: url('/assets/banner-contact-collage.webp') !important;
   background-repeat: no-repeat !important;
   background-position: right bottom !important;
   background-size: cover !important;
@@ -1122,7 +1122,7 @@ select {
         rgba(69, 18, 113, 0.35) 80%, 
         rgba(69, 18, 113, 0.10) 100%
       ), 
-      url('/assets/banner-contact-collage.jpg') !important;
+      url('/assets/banner-contact-collage.webp') !important;
     background-position: left bottom !important;
     background-size: cover !important;
     background-repeat: no-repeat !important;

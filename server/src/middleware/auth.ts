@@ -18,7 +18,7 @@ export const protect = async (
 ): Promise<void> => {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    res.status(401).json({ success: false, message: 'Not authorized, no token' });
+    res.status(401).json({ success: false, message: 'Please log in to continue.' });
     return;
   }
 
@@ -27,7 +27,7 @@ export const protect = async (
   try {
     decoded = jwt.verify(token, getJwtSecret(), { algorithms: ['HS256'] }) as { id: string; role: string };
   } catch {
-    res.status(401).json({ success: false, message: 'Token invalid or expired' });
+    res.status(401).json({ success: false, message: 'Your session has expired. Please log in again.' });
     return;
   }
 
@@ -40,7 +40,7 @@ export const protect = async (
     try {
       const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
       if (!user) {
-        res.status(401).json({ success: false, message: 'User no longer exists' });
+        res.status(401).json({ success: false, message: 'Your account could not be found. Please log in again.' });
         return;
       }
       role = user.role;
@@ -55,7 +55,7 @@ export const protect = async (
 
 export const adminOnly = (req: AuthRequest, res: Response, next: NextFunction): void => {
   if (req.user?.role !== 'admin') {
-    res.status(403).json({ success: false, message: 'Admin access required' });
+    res.status(403).json({ success: false, message: 'Only admins can do this.' });
     return;
   }
   next();

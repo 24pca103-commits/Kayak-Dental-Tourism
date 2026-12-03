@@ -695,7 +695,7 @@ const ContactPage: React.FC = () => {
                           <Video size={15} color="#451271" />
                           <span>Feedback / Experience Video <span style={{ fontSize: '0.8rem', color: 'var(--gray-500)', fontWeight: 'normal' }}>(Optional)</span></span>
                         </span>
-                        <span style={{ fontSize: '0.74rem', color: '#0ea5e9', fontWeight: 600 }}>All Formats (MP4, MOV, WebM, MKV, AVI etc. Max 100MB)</span>
+                        <span style={{ fontSize: '0.74rem', color: '#0ea5e9', fontWeight: 600 }}>Any video from your phone or camera (up to 100 MB)</span>
                       </label>
 
                       <input

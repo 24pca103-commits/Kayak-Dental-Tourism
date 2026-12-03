@@ -29,7 +29,7 @@
   height: 100%;
   right: 0;
   width: min(850px, 58vw);
-  background: url('/assets/banner-contact-collage.jpg') no-repeat right bottom;
+  background: url('/assets/banner-contact-collage.webp') no-repeat right bottom;
   background-size: cover;
   mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.4) 15%, black 35%, black 100%);
   -webkit-mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.4) 15%, black 35%, black 100%);
@@ -173,7 +173,7 @@
         rgba(69, 18, 113, 0.35) 80%, 
         rgba(69, 18, 113, 0.10) 100%
       ),
-      url('/assets/banner-contact-collage.jpg') !important;
+      url('/assets/banner-contact-collage.webp') !important;
     background-position: left bottom !important;
     background-size: cover !important;
     background-repeat: no-repeat !important;

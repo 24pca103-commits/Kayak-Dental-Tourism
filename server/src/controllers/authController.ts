@@ -50,7 +50,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
 
     if (!email || !password || !isValidEmail(email) || password.length > 200) {
-      res.status(400).json({ success: false, message: 'Valid email and password are required' });
+      res.status(400).json({ success: false, message: 'Please enter your email and password.' });
       return;
     }
 
@@ -102,7 +102,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
     res.status(401).json({ success: false, message: 'Invalid email or password' });
   } catch (error) {
     console.error('Login error:', error);
-    res.status(500).json({ success: false, message: 'Server error' });
+    res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
   }
 };
 
@@ -121,7 +121,7 @@ export const getMe = async (req: Request & { user?: { id: string; role: string }
 
     const id = parseInt(rawId, 10);
     if (!id || !isDbOnline()) {
-      res.status(401).json({ success: false, message: 'Unauthorized' });
+      res.status(401).json({ success: false, message: 'Please log in to continue.' });
       return;
     }
 
@@ -131,13 +131,13 @@ export const getMe = async (req: Request & { user?: { id: string; role: string }
     });
 
     if (!user) {
-      res.status(404).json({ success: false, message: 'User not found' });
+      res.status(404).json({ success: false, message: 'Your account could not be found. Please log in again.' });
       return;
     }
 
     res.json({ success: true, user: { ...user, _id: String(user.id) } });
   } catch (error) {
     console.error('getMe error:', error);
-    res.status(500).json({ success: false, message: 'Server error' });
+    res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
   }
 };

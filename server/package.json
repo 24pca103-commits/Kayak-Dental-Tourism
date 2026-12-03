@@ -8,7 +8,8 @@
     "build": "prisma generate && tsc",
     "start": "node dist/index.js",
     "seed": "ts-node src/seed.ts",
-    "db:push": "prisma db push"
+    "db:push": "prisma db push",
+    "videos:upload": "node scripts/upload-site-videos.js ../client/public/assets --env .env.production"
   },
   "dependencies": {
     "@prisma/client": "6.19.3",
@@ -29,11 +30,14 @@
     "mongoose": "^8.4.1",
     "multer": "^1.4.5-lts.1",
     "nodemailer": "^8.0.7",
+    "prisma": "6.19.3",
     "typescript": "^5.4.5"
   },
   "devDependencies": {
     "nodemon": "^3.1.4",
-    "prisma": "6.19.3",
     "ts-node": "^10.9.2"
+  },
+  "engines": {
+    "node": ">=18.18"
   }
 }

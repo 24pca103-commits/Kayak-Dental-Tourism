@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import { SITE_VIDEOS, videoPoster } from '../config/siteVideos';
 import { Star, ArrowRight, CheckCircle2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { testimonialsAPI, feedbackAPI } from '../services/api';
 import type { Testimonial } from '../types';
@@ -47,7 +48,7 @@ const REAL_VIDEOS: VideoItem[] = [
     name: 'Prashansa Meyn',
     location: 'International Patient',
     tag: 'Root Canals & Crowns',
-    videoSrc: '/assets/4.mp4',
+    videoSrc: SITE_VIDEOS.review4,
     stars: 5,
   },
   {
@@ -55,7 +56,7 @@ const REAL_VIDEOS: VideoItem[] = [
     name: 'Tony',
     location: 'International Patient',
     tag: 'Root Canal & Checkup',
-    videoSrc: '/assets/3.mp4',
+    videoSrc: SITE_VIDEOS.review3,
     stars: 5,
   },
   {
@@ -63,7 +64,7 @@ const REAL_VIDEOS: VideoItem[] = [
     name: 'Anitha',
     location: 'International Patient',
     tag: 'Dental Implants & Smile',
-    videoSrc: '/assets/Kayal Dental - Client Review 1.mp4',
+    videoSrc: SITE_VIDEOS.clientReview1,
     stars: 5,
   },
   {
@@ -71,7 +72,7 @@ const REAL_VIDEOS: VideoItem[] = [
     name: 'Marcus Tan',
     location: 'International Patient',
     tag: 'Full Mouth Rehab',
-    videoSrc: '/assets/Kayal Dental- Client Review 2.mp4',
+    videoSrc: SITE_VIDEOS.clientReview2,
     stars: 5,
   },
 ];
@@ -588,6 +589,7 @@ const TestimonialsPage: React.FC = () => {
                       <div className="testimonials-page__video-wrap">
                         <video
                           src={v.videoSrc}
+                          poster={videoPoster(v.videoSrc)}
                           controls
                           preload="metadata"
                           playsInline
@@ -760,6 +762,7 @@ const TestimonialsPage: React.FC = () => {
                       <div className="video-slider-iframe-wrap">
                         <video
                           src={v.videoSrc}
+                          poster={videoPoster(v.videoSrc)}
                           autoPlay
                           loop
                           muted

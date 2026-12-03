@@ -1,8 +1,10 @@
+// Load .env FIRST, before any other module reads process.env at import time
+// (e.g. the Cloudinary config). On cPanel the .env file lives in the app root.
+import 'dotenv/config';
 import net from 'net';
 import express from 'express';
 import cors from 'cors';
 import path from 'path';
-import dotenv from 'dotenv';
 import prisma, { setDbConnected } from './config/prisma';
 import authRoutes from './routes/auth';
 import doctorRoutes from './routes/doctors';
@@ -16,11 +18,9 @@ import mediaRoutes from './routes/media';
 import { seedInitialData } from './seed';
 import { securityHeaders, rateLimit } from './middleware/security';
 
-dotenv.config();
-
 const app = express();
 app.disable('x-powered-by');
-// Behind Render/Vercel proxies: trust the first hop so req.ip is the real client IP (used by rate limiting).
+// Behind the hosting proxy (cPanel/Passenger, Render, ...): trust the first hop so req.ip is the real client IP (used by rate limiting).
 app.set('trust proxy', 1);
 const PORT = process.env.PORT || 5000;
 
@@ -121,8 +121,10 @@ app.use((req, res, next) => {
 // ── Static uploads ────────────────────────────────────
 // nosniff + a locked-down CSP stop uploaded files from executing as pages;
 // anything that is not an image/video/PDF is forced to download.
+// Also served under /api/uploads: on cPanel only /api/* is routed to this Node app
+// (the site's .htaccess redirects /uploads/* there).
 app.use(
-  '/uploads',
+  ['/uploads', '/api/uploads'],
   express.static(path.join(__dirname, '../uploads'), {
     dotfiles: 'deny',
     index: false,
@@ -171,7 +173,7 @@ app.get('/health', (_req, res) => {
 
 // 404 handler
 app.use((_req, res) => {
-  res.status(404).json({ success: false, message: 'Route not found' });
+  res.status(404).json({ success: false, message: 'Sorry, we could not find what you were looking for.' });
 });
 
 // Central error handler — never leak stack traces or internals to clients.
@@ -182,11 +184,19 @@ app.use((err: any, _req: express.Request, res: express.Response, _next: express.
     return;
   }
   if (err?.type === 'entity.parse.failed') {
-    res.status(400).json({ success: false, message: 'Malformed request body' });
+    res.status(400).json({ success: false, message: 'Something went wrong with your request. Please try again.' });
     return;
   }
   if (err?.name === 'MulterError' || err?.message === 'Only image files are allowed') {
-    res.status(400).json({ success: false, message: err.message || 'Invalid file upload' });
+    res.status(400).json({
+      success: false,
+      message:
+        err?.code === 'LIMIT_FILE_SIZE'
+          ? 'This file is too large. Please choose a smaller file.'
+          : err?.message === 'Only image files are allowed'
+            ? 'Please choose an image file (JPG, PNG or WebP).'
+            : 'This file could not be uploaded. Please try a different file.',
+    });
     return;
   }
   console.error('Unhandled error:', err);

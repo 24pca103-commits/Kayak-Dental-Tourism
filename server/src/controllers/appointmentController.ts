@@ -34,6 +34,21 @@ export const STATUS_FLOWS: Record<BookingType, Record<string, string[]>> = {
   },
 };
 
+/** Friendly names shown to people (same wording as the admin panel). */
+const STATUS_LABELS: Record<string, string> = {
+  pending: 'Pending Review',
+  rescheduled: 'Rescheduled',
+  confirmed: 'Confirmed',
+  completed: 'Completed Care',
+  cancelled: 'Cancelled',
+  new: 'New Request',
+  under_review: 'Under Review',
+  plan_sent: 'Plan Sent',
+  booked_visit: 'Visit Booked',
+  closed: 'Closed',
+};
+const statusLabel = (s: string) => STATUS_LABELS[s] || s;
+
 /** @deprecated kept for older imports — clinic appointment flow */
 export const ALLOWED_STATUS_TRANSITIONS = STATUS_FLOWS.appointment;
 
@@ -158,7 +173,7 @@ export const upload = multer({
 export const uploadAppointmentFiles = async (req: Request, res: Response): Promise<void> => {
   const files = (req.files as Express.Multer.File[]) || [];
   if (!files.length) {
-    res.status(400).json({ success: false, message: 'No files uploaded' });
+    res.status(400).json({ success: false, message: 'Please choose a file to upload.' });
     return;
   }
   try {
@@ -205,7 +220,7 @@ export const uploadAppointmentFiles = async (req: Request, res: Response): Promi
     res.json({ success: true, files: uploaded });
   } catch (error) {
     console.error('uploadAppointmentFiles error:', error);
-    res.status(500).json({ success: false, message: 'File upload failed' });
+    res.status(500).json({ success: false, message: 'The file could not be uploaded. Please try again.' });
   }
 };
 
@@ -470,14 +485,14 @@ export const updateAppointment = async (req: Request, res: Response): Promise<vo
 
     if (body.status !== undefined && body.status !== existing.status) {
       if (!VALID_STATUSES.includes(body.status)) {
-        res.status(400).json({ success: false, message: 'Invalid appointment status' });
+        res.status(400).json({ success: false, message: 'Please choose a valid status.' });
         return;
       }
       const flow = STATUS_FLOWS[existing.type];
       if (!(body.status in flow)) {
         res.status(400).json({
           success: false,
-          message: `"${body.status}" is not a valid status for ${existing.type === 'consultation' ? 'an online consultation' : 'a clinic appointment'}.`,
+          message: `"${statusLabel(body.status)}" is not available for ${existing.type === 'consultation' ? 'an online consultation' : 'a clinic appointment'}.`,
         });
         return;
       }
@@ -489,7 +504,7 @@ export const updateAppointment = async (req: Request, res: Response): Promise<vo
       if (!allowed.includes(body.status)) {
         res.status(400).json({
           success: false,
-          message: `Cannot change status from "${existing.status}" to "${body.status}". Allowed next steps: ${allowed.join(', ') || 'none'}`,
+          message: `This booking can't move from "${statusLabel(existing.status)}" straight to "${statusLabel(body.status)}". Next step: ${allowed.map(statusLabel).join(' or ') || 'none'}`,
         });
         return;
       }
@@ -498,7 +513,7 @@ export const updateAppointment = async (req: Request, res: Response): Promise<vo
     if (body.appointmentDate !== undefined) {
       const d = new Date(body.appointmentDate);
       if (isNaN(d.getTime())) {
-        res.status(400).json({ success: false, message: 'Invalid appointment date' });
+        res.status(400).json({ success: false, message: 'Please choose a valid date.' });
         return;
       }
       update.appointmentDate = `${d.toISOString().slice(0, 10)}T00:00:00.000Z`;
@@ -531,7 +546,7 @@ export const updateAppointment = async (req: Request, res: Response): Promise<vo
       }).catch((err) => console.error('Error sending status notification email:', err));
     }
 
-    res.json({ success: true, data: updated, message: `Appointment updated (status: ${updated.status}).` });
+    res.json({ success: true, data: updated, message: `Appointment updated: ${statusLabel(updated.status)}.` });
   } catch (error) {
     console.error('updateAppointment error:', error);
     res.status(500).json({ success: false, message: 'Failed to update appointment' });
@@ -622,7 +637,7 @@ export const deleteAppointment = async (req: Request, res: Response): Promise<vo
     res.json({ success: true, message: 'Appointment deleted successfully' });
   } catch (error) {
     console.error('deleteAppointment error:', error);
-    res.status(500).json({ success: false, message: 'Server error' });
+    res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
   }
 };
 
@@ -634,7 +649,7 @@ export const getBookedSlots = async (req: Request, res: Response): Promise<void>
   try {
     const date = typeof req.query.date === 'string' ? req.query.date.slice(0, 10) : '';
     if (!DATE_RE.test(date)) {
-      res.status(400).json({ success: false, message: 'Date is required (YYYY-MM-DD)' });
+      res.status(400).json({ success: false, message: 'Please choose a date.' });
       return;
     }
     const doctorName = typeof req.query.doctorName === 'string' ? cleanStr(req.query.doctorName, 120) : '';
@@ -647,6 +662,6 @@ export const getBookedSlots = async (req: Request, res: Response): Promise<void>
     res.json({ success: true, bookedTimes: booked, availableDays, worksThatDay });
   } catch (error) {
     console.error('getBookedSlots error:', error);
-    res.status(500).json({ success: false, message: 'Failed to fetch booked slots' });
+    res.status(500).json({ success: false, message: 'Could not load the available times. Please try again.' });
   }
 };

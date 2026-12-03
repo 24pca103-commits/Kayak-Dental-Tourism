@@ -4,13 +4,10 @@ const getBaseURL = () => {
   let url = '';
   if (import.meta.env.VITE_API_URL && import.meta.env.VITE_API_URL.trim()) {
     url = import.meta.env.VITE_API_URL.trim();
-  } else if (
-    typeof window !== 'undefined' &&
-    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
-  ) {
-    return '/api';
   } else {
-    url = 'https://kayal-dental-tourism-treatment.onrender.com/api';
+    // The API is served from the same domain as the site (kayaldentalcare.com/api),
+    // and by the Vite proxy in local development.
+    return '/api';
   }
 
   if (url.endsWith('/')) url = url.slice(0, -1);

@@ -10,7 +10,7 @@ const getBaseURL = () => {
   ) {
     return '/api';
   } else {
-    url = 'https://kayal-dental-tourism-treatment.onrender.com/api';
+    url = 'https://kayaldentalcare.com/api';
   }
 
   if (url.endsWith('/')) url = url.slice(0, -1);

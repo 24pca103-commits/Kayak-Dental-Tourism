@@ -5,16 +5,16 @@ import { servicesAPI } from '../services/api';
 import type { Service } from '../types';
 
 const SERVICE_IMAGES: Record<string, string> = {
-  'dental-implants': '/assets/about-clinic-real.jpg',
-  'full-mouth-rehabilitation': '/assets/treatment-2-rehab.jpg',
-  'cosmetic-dentistry': '/assets/treatment-3-cosmetic.png',
-  'crowns-and-bridges': '/assets/treatment-4-crowns.jpg',
-  'root-canal-treatment': '/assets/treatment-5-root-canal.jpg',
-  'teeth-alignment': '/assets/card-orthodontics-hd.jpg',
-  'braces': '/assets/treatment-orthodontics.jpg',
-  'clear-aligners': '/assets/card-braces.png',
-  'oral-surgery': '/assets/treatment-7-oral-surgery.jpg',
-  'pediatric-dentistry': '/assets/treatment-8-pediatric-child.jpg',
+  'dental-implants': '/assets/about-clinic-real.webp',
+  'full-mouth-rehabilitation': '/assets/treatment-2-rehab.webp',
+  'cosmetic-dentistry': '/assets/treatment-3-cosmetic.webp',
+  'crowns-and-bridges': '/assets/treatment-4-crowns.webp',
+  'root-canal-treatment': '/assets/treatment-5-root-canal.webp',
+  'teeth-alignment': '/assets/card-orthodontics-hd.webp',
+  'braces': '/assets/treatment-orthodontics.webp',
+  'clear-aligners': '/assets/card-braces.webp',
+  'oral-surgery': '/assets/treatment-7-oral-surgery.webp',
+  'pediatric-dentistry': '/assets/treatment-8-pediatric-child.webp',
 };
 
 const DEMO_SERVICES: Service[] = [
@@ -77,7 +77,7 @@ const ServicesPage: React.FC = () => {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(min(280px, 100%), 1fr))', gap: '1.75rem' }}>
             {list.map(service => {
               // An image uploaded in admin takes priority over the built-in artwork.
-              const imgSrc = service.image || SERVICE_IMAGES[service.slug] || '/assets/about-clinic-real.jpg';
+              const imgSrc = service.image || SERVICE_IMAGES[service.slug] || '/assets/about-clinic-real.webp';
 
               return (
                 <div
@@ -104,6 +104,8 @@ const ServicesPage: React.FC = () => {
                     <img
                       src={imgSrc}
                       alt={service.name}
+                      loading="lazy"
+                      decoding="async"
                       style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                     />
                   </div>

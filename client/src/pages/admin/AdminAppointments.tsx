@@ -55,7 +55,7 @@ interface AttachmentItem {
   type?: string;
 }
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://kayal-dental-tourism-treatment.onrender.com';
+const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
 const resolveUrl = (url?: string): string => {
   if (!url) return '';
@@ -218,7 +218,7 @@ const AdminAppointments: React.FC = () => {
     const allowed = ALLOWED_STATUS_TRANSITIONS[appt.status] || [];
     if (!allowed.includes(newStatus) && appt.status !== newStatus) {
       toast.error(
-        `Invalid status order! You cannot jump from "${STATUS_LABELS[appt.status] || appt.status}" directly to "${STATUS_LABELS[newStatus] || newStatus}". Allowed steps: ${allowed.map((s) => STATUS_LABELS[s] || s).join(', ')}`,
+        `This booking can't move from "${STATUS_LABELS[appt.status] || appt.status}" straight to "${STATUS_LABELS[newStatus] || newStatus}". Next step: ${allowed.map((s) => STATUS_LABELS[s] || s).join(' or ') || 'none'}`,
         { duration: 5000 }
       );
       return;
@@ -287,7 +287,7 @@ const AdminAppointments: React.FC = () => {
       if (emailSent) {
         toast.success(`Status updated to "${STATUS_LABELS[newStatus] || newStatus}"! Notification email sent to ${appt.email}`, { id: toastId, duration: 4000 });
       } else {
-        toast.success(`Status updated to "${STATUS_LABELS[newStatus] || newStatus}" in MySQL!`, { id: toastId, duration: 3500 });
+        toast.success(`Status updated to "${STATUS_LABELS[newStatus] || newStatus}" successfully!`, { id: toastId, duration: 3500 });
       }
     } catch (err: any) {
       console.error('Status update error:', err);
@@ -590,11 +590,11 @@ const AdminAppointments: React.FC = () => {
         >
           {loading && appointments.length === 0 ? (
             <div style={{ padding: '3rem', textAlign: 'center', color: 'var(--gray-400)' }}>
-              Loading appointments from MySQL...
+              Loading appointments...
             </div>
           ) : filtered.length === 0 ? (
             <div style={{ padding: '3rem', textAlign: 'center', color: 'var(--gray-400)' }}>
-              No appointments found in database.
+              No appointments found.
             </div>
           ) : (
             <>

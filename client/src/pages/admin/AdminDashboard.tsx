@@ -92,7 +92,7 @@ const AdminDashboard: React.FC = () => {
               border: '1px solid #86efac'
             }}>
               <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#22c55e', animation: 'pulse 1.5s infinite' }} />
-              Live MySQL Sync {lastUpdated && `(${lastUpdated})`}
+              Live Updates {lastUpdated && `(${lastUpdated})`}
             </span>
 
             <button
@@ -146,7 +146,7 @@ const AdminDashboard: React.FC = () => {
 
           {appointments.length === 0 ? (
             <div style={{ padding: '3rem', textAlign: 'center', color: 'var(--gray-400)' }}>
-              {loading ? 'Connecting to MySQL database...' : 'No appointments in database yet.'}
+              {loading ? 'Loading appointments...' : 'No appointments yet.'}
             </div>
           ) : (
             <>

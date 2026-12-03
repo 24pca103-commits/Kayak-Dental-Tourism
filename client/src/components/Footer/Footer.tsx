@@ -30,7 +30,7 @@ const Footer: React.FC = () => {
           {/* 1. Brand Column */}
           <div className="footer__col footer__col--brand">
             <Link to="/" className="footer__logo" onClick={() => handleLinkClick('/')}>
-              <img src="/assets/kayal-brand-logo.png" alt="KAYAL Dental Care" style={{ height: '52px', width: 'auto', objectFit: 'contain' }} />
+              <img src="/assets/kayal-brand-logo.png" alt="KAYAL Dental Care" loading="lazy" decoding="async" style={{ height: '52px', width: 'auto', objectFit: 'contain' }} />
             </Link>
 
             <div className="footer__brand-contact">

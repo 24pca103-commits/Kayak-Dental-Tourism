@@ -34,7 +34,7 @@ const AdminLoginPage: React.FC = () => {
           ? e.response?.data?.message || 'Too many attempts. Please wait and try again.'
           : status === 401 || status === 400
             ? 'Invalid email or password.'
-            : 'Unable to reach the server. Please check your connection and try again.'
+            : 'We could not connect right now. Please check your internet connection and try again.'
       );
     } finally {
       setLoading(false);

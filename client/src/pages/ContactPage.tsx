@@ -402,7 +402,7 @@ const ContactPage: React.FC = () => {
         <div className="contact-hero-bg" />
         <div className="container" style={{ position: 'relative', zIndex: 2, textAlign: 'left' }}>
           <div className="badge badge-white" style={{ marginBottom: '1rem', display: 'inline-flex' }}>Contact Us</div>
-          <h1 className="section-title text-white" style={{ textAlign: 'left', margin: '0 0 0.75rem 0' }}>Get In Touch</h1>
+          <h1 className="section-title text-white" style={{ textAlign: 'left', margin: '0 0 0.75rem 0' }}>Get in Touch</h1>
           <p style={{ color: 'rgba(255,255,255,0.9)', marginTop: '0', textAlign: 'left', maxWidth: '620px', fontSize: '1.1rem', lineHeight: 1.6 }}>We'd love to hear from you. Reach out and our dental team will respond promptly.</p>
         </div>
       </div>
@@ -413,7 +413,7 @@ const ContactPage: React.FC = () => {
             {/* Info */}
             <div id="details" className="contact-info-col" style={{ scrollMarginTop: '110px' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1.25rem' }}>
-                <h2 style={{ fontSize: '1.3rem', fontWeight: 700, color: 'var(--purple-700)', margin: 0 }}>Clinic Locations &amp; Contacts</h2>
+                <h2 style={{ fontSize: '1.3rem', fontWeight: 700, color: 'var(--purple-700)', margin: 0 }}>Clinic Location &amp; Contact</h2>
                 <span className="contact-branch-pill">Ramanathapuram, Coimbatore</span>
               </div>
 
@@ -435,7 +435,7 @@ const ContactPage: React.FC = () => {
                     className="btn btn-sm"
                     style={{ background: '#25D366', color: '#fff', borderColor: '#25D366', display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', padding: '0.35rem 0.75rem' }}
                   >
-                    <WhatsAppIcon size={14} color="#fff" /> WhatsApp Branch
+                    <WhatsAppIcon size={14} color="#fff" /> Chat on WhatsApp
                   </a>
                 </div>
 
@@ -455,7 +455,7 @@ const ContactPage: React.FC = () => {
                       <Phone size={17} />
                     </div>
                     <div>
-                      <p style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--gray-500)', margin: '0 0 0.15rem 0' }}>Phone / Appointment Call</p>
+                      <p style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--gray-500)', margin: '0 0 0.15rem 0' }}>Phone / Appointments</p>
                       <a href={currentBranch.phoneHref} style={{ fontSize: '0.9rem', color: 'var(--purple-700)', fontWeight: 700, textDecoration: 'none' }}>
                         {currentBranch.phone}
                       </a>
@@ -494,8 +494,8 @@ const ContactPage: React.FC = () => {
                   <div>
                     <p style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--gray-500)', margin: '0 0 0.15rem 0' }}>Working Hours</p>
                     <p style={{ fontSize: '0.84rem', color: 'var(--gray-800)', margin: 0, fontWeight: 500, lineHeight: 1.4 }}>
-                      Mon – Sun: 9:00 AM – 7:00 PM<br />
-                      <span style={{ fontSize: '0.75rem', color: '#16a34a', fontWeight: 600 }}>All 7 Days Open</span>
+                      <span style={{ whiteSpace: 'nowrap' }}>9:00 AM – 7:00 PM</span><br />
+                      <span style={{ fontSize: '0.75rem', color: '#16a34a', fontWeight: 600 }}>Open all 7 days</span>
                     </p>
                   </div>
                 </div>
@@ -506,7 +506,7 @@ const ContactPage: React.FC = () => {
                   </div>
                   <div>
                     <p style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--gray-500)', margin: '0 0 0.15rem 0' }}>Email Us</p>
-                    <a href="mailto:hello@kayaldental.com" style={{ fontSize: '0.85rem', color: 'var(--purple-700)', margin: 0, fontWeight: 600, textDecoration: 'none' }}>
+                    <a href="mailto:hello@kayaldental.com" style={{ fontSize: '0.85rem', color: 'var(--purple-700)', margin: 0, fontWeight: 600, textDecoration: 'none', overflowWrap: 'anywhere' }}>
                       hello@kayaldental.com
                     </a>
                   </div>
@@ -646,7 +646,7 @@ const ContactPage: React.FC = () => {
                     {/* Interactive Star Rating Selector */}
                     <div className="form-group">
                       <label className="form-label" style={{ marginBottom: '0.4rem' }}>
-                        Rate Your Experience *
+                        Rate Your Experience <span style={{ fontSize: '0.8rem', color: 'var(--gray-500)', fontWeight: 'normal' }}>(Optional)</span>
                       </label>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
                         <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
@@ -654,6 +654,7 @@ const ContactPage: React.FC = () => {
                             <button
                               key={star}
                               type="button"
+                              className="contact-star-btn"
                               onClick={() => setRating(star)}
                               onMouseEnter={() => setHoverRating(star)}
                               onMouseLeave={() => setHoverRating(0)}
@@ -690,10 +691,10 @@ const ContactPage: React.FC = () => {
 
                     {/* Patient Feedback Video Upload Field */}
                     <div className="form-group">
-                      <label className="form-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px' }}>
+                      <label className="form-label" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '4px' }}>
                         <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                           <Video size={15} color="#451271" />
-                          <span>Feedback / Experience Video <span style={{ fontSize: '0.8rem', color: 'var(--gray-500)', fontWeight: 'normal' }}>(Optional)</span></span>
+                          <span>Feedback Video <span style={{ fontSize: '0.8rem', color: 'var(--gray-500)', fontWeight: 'normal' }}>(Optional)</span></span>
                         </span>
                         <span style={{ fontSize: '0.74rem', color: '#0ea5e9', fontWeight: 600 }}>Any video from your phone or camera (up to 100 MB)</span>
                       </label>
@@ -918,7 +919,7 @@ const ContactPage: React.FC = () => {
 
                     {!isFormValid && !loading && (
                       <p style={{ margin: '0.45rem 0 0', fontSize: '0.78rem', color: '#9333ea', textAlign: 'center', fontWeight: 500 }}>
-                        * Please fill all required fields (Name, Phone, Email, Message) to enable the Send button.
+                        * Please fill in the required fields (Name, Phone, Email and Message) to send your message.
                       </p>
                     )}
                   </form>

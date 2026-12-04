@@ -649,7 +649,7 @@ const TestimonialsPage: React.FC = () => {
 
 
       {/* ── Dedicated Patient Feedback & Stats Section (Right after Reviews) ── */}
-      <section id="feedback" className="section" style={{ background: 'linear-gradient(135deg, #350d58 0%, #451271 50%, #240840 100%)', padding: '3.5rem 1.5rem', color: '#ffffff' }}>
+      <section id="feedback" className="section" style={{ background: 'linear-gradient(135deg, #350d58 0%, #451271 50%, #240840 100%)', padding: '3.5rem 0', color: '#ffffff' }}>
         <div className="container" style={{ maxWidth: '1000px', margin: '0 auto', textAlign: 'center' }}>
           <div style={{ marginBottom: '2.5rem' }}>
             <div className="badge badge-white" style={{ marginBottom: '0.75rem', display: 'inline-flex' }}>Patient Feedback</div>

@@ -295,7 +295,7 @@
 /* ── What to Expect ── */
 .consultation-expect {
   background: var(--gray-50);
-  padding: 3.5rem 1.5rem;
+  padding: 3.5rem 0; /* side spacing comes from .container */
 }
 
 .consultation-expect-grid {
@@ -353,7 +353,7 @@
 /* ── CTA ── */
 .consultation-cta {
   background: linear-gradient(135deg, #240840, #451271);
-  padding: 3.5rem 1.5rem;
+  padding: 3.5rem 0; /* side spacing comes from .container */
 }
 
 .consultation-cta .btn {

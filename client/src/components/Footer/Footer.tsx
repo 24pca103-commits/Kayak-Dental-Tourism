@@ -1,7 +1,6 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { MapPin, Phone, Mail } from 'lucide-react';
-import LinktreeIcon from '../icons/LinktreeIcon';
 import '../../styles/Footer.css';
 
 const Footer: React.FC = () => {
@@ -79,16 +78,6 @@ const Footer: React.FC = () => {
                   <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
                 </svg>
               </a>
-              <a
-                href="https://linktr.ee/kayaldental"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Linktree"
-                className="footer__social-link"
-                title="Official Linktree (@kayaldental)"
-              >
-                <LinktreeIcon size={16} color="#24E0E1" />
-              </a>
             </div>
           </div>
 
@@ -127,7 +116,6 @@ const Footer: React.FC = () => {
                 <li><a href="https://wa.me/919361196419" target="_blank" rel="noopener noreferrer" className="footer__link">WhatsApp Chat</a></li>
                 <li><Link to="/contact#locations" className="footer__link" onClick={() => handleLinkClick('/contact#locations')}>Clinic Location</Link></li>
                 <li><a href="https://www.google.com/maps/place/Kayal+Dental+Care+Ramanathapuram/@10.9977286,76.9920011,17z/data=!4m6!3m5!1s0x3ba8590003ed3fd7:0x3a4217cf87d888b9!8m2!3d10.9977286!4d76.994576!16s%2Fg%2F11z_fty_5h" target="_blank" rel="noopener noreferrer" className="footer__link">Clinic Map ↗</a></li>
-                <li><a href="https://linktr.ee/kayaldental" target="_blank" rel="noopener noreferrer" className="footer__link">Linktree Hub ↗</a></li>
                 <li><Link to="/book-appointment" className="footer__link" onClick={() => handleLinkClick('/book-appointment')}>Book Consultation</Link></li>
               </ul>
 

@@ -10,7 +10,7 @@
 .hero__bg {
   background: linear-gradient(135deg, #240840 0%, #451271 60%, #350d58 100%);
   border-radius: 0 0 16px 16px;
-  padding: 36px clamp(16px, 4vw, 48px);
+  padding: 36px clamp(16px, 3vw, 48px);
   min-height: 520px;
   position: relative;
   overflow: hidden;
@@ -48,7 +48,8 @@
 
 .hero__content {
   width: 100%;
-  max-width: 1180px;
+  /* Same content width as the navbar/.container, so the headline starts in line with the logo */
+  max-width: calc(1344px - 2 * clamp(16px, 3vw, 48px));
   margin: 0 auto;
   display: flex;
   flex-direction: row;
@@ -487,7 +488,7 @@
 
 .highlights .container {
   max-width: 1344px;
-  padding: 0 clamp(16px, 3.5vw, 48px);
+  padding: 0 clamp(16px, 3vw, 48px);
 }
 
 .highlights__inner--v5 {
@@ -1739,7 +1740,7 @@
 
 /* ─── TESTIMONIALS ──────────────────────────────────── */
 .testimonials-v3-section {
-  padding: 3.5rem 1.5rem;
+  padding: 3.5rem 0; /* side spacing comes from .container */
   background: #ffffff;
   width: 100%;
   box-sizing: border-box;
@@ -2732,7 +2733,7 @@
   .why-us-v4 .container,
   .testimonials-v3-section .container,
   .travel-home-section .container {
-    padding-left: 1.25rem !important;
+    padding-left: clamp(16px, 3vw, 48px) !important;
     padding-right: 1.25rem !important;
     margin-left: auto !important;
     margin-right: auto !important;
@@ -3170,7 +3171,7 @@
 
   /* Testimonials Grid Single Column on Mobile with small clean gap */
   .testimonials-v3-section {
-    padding: 2rem 0.65rem !important;
+    padding: 2rem 0 !important; /* side spacing comes from .container */
     width: 100% !important;
     max-width: 100% !important;
     box-sizing: border-box !important;

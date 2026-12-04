@@ -626,7 +626,7 @@ const HomePage: React.FC = () => {
       </section>
 
       {/* ── TESTIMONIALS (CARD TYPE WITH VIDEOS & SLIDER) ── */}
-      <section className="testimonials-v3-section" style={{ padding: '3rem 1.5rem', background: '#ffffff' }}>
+      <section className="testimonials-v3-section" style={{ padding: '3rem 0', background: '#ffffff' }}>
         <div className="container">
           <div className="testimonials-v3__inner">
             {/* Left Column: Heading & Paragraph */}

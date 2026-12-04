@@ -97,7 +97,7 @@
 }
 
 .contact-map-card {
-  margin-top: 2rem;
+  margin-top: 0; /* spacing comes from the cards above (1.25rem), same as between the other cards */
   border-radius: var(--radius-lg);
   overflow: hidden;
   border: 1.5px solid var(--gray-200);
@@ -167,11 +167,11 @@
     min-height: auto !important;
     padding: 2.75rem 0 2.25rem !important;
     background-image: 
-      linear-gradient(90deg, 
-        rgba(36, 8, 64, 0.95) 0%, 
-        rgba(36, 8, 64, 0.82) 48%, 
-        rgba(69, 18, 113, 0.35) 80%, 
-        rgba(69, 18, 113, 0.10) 100%
+      /* Text spans the full width on phones, so keep the photos dim enough to read it */
+      linear-gradient(90deg,
+        rgba(36, 8, 64, 0.95) 0%,
+        rgba(36, 8, 64, 0.88) 55%,
+        rgba(69, 18, 113, 0.72) 100%
       ),
       url('/assets/banner-contact-collage.webp') !important;
     background-position: left bottom !important;
@@ -204,8 +204,9 @@
     margin-top: 0.4rem !important;
   }
 
+  /* Same side padding as the navbar and the page content below */
   .contact-hero .container {
-    padding: 0 1.25rem !important;
+    padding: 0 clamp(16px, 3vw, 48px) !important;
   }
 
   .contact-form-card {
@@ -215,8 +216,9 @@
   }
 
   .contact-phone-select {
-    width: 110px !important;
-    max-width: 110px !important;
+    /* 110px cut the country name off ("+91 (Indic…") */
+    width: 140px !important;
+    max-width: 140px !important;
   }
 
   .contact-map-footer {
@@ -301,8 +303,9 @@
 }
 
 .contact-branch-actions {
-  display: flex;
-  flex-wrap: wrap;
+  /* Equal-width buttons: side by side when they fit, otherwise stacked full width */
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr));
   gap: 0.5rem;
   margin-top: 1rem;
   padding-top: 1rem;
@@ -312,6 +315,8 @@
 .contact-branch-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  text-align: center;
   gap: 0.35rem;
   font-size: 0.82rem;
   font-weight: 600;
@@ -321,7 +326,7 @@
   transition: all 0.2s ease;
 }
 
-/* ── Social Channels Grid (Linktree, Instagram, WhatsApp) ── */
+/* ── Social Channels Grid (Instagram, WhatsApp) ── */
 .contact-social-section {
   margin-top: 1.5rem;
   padding-top: 1.5rem;
@@ -364,4 +369,37 @@
   color: var(--purple-800, #350d58);
   font-weight: 600;
   line-height: 1.5;
+}
+
+/* ── Alignment fixes ─────────────────────────────────────────── */
+/* (Content lines up with the hero and navbar through the shared .container rule in index.css.) */
+
+/* Desktop: both columns end at the same height — the map grows to fill the gap. */
+@media (min-width: 769px) {
+  .contact-grid {
+    align-items: stretch;
+  }
+  .contact-info-col {
+    display: flex;
+    flex-direction: column;
+  }
+  .contact-map-card {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+  }
+  .contact-map-card iframe {
+    flex: 1 1 auto;
+    min-height: 220px;
+    height: auto;
+  }
+}
+
+/* The site-wide button rule adds up to 24px side padding to every button;
+   keep the Google buttons and rating stars compact so they line up evenly. */
+.contact-page .contact-branch-btn {
+  padding: 0.5rem 0.75rem !important;
+}
+.contact-page .contact-star-btn {
+  padding: 4px 2px !important;
 }

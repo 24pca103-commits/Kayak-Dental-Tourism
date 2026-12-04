@@ -72,7 +72,7 @@
   margin-bottom: 0.85rem;
 }
 
-/* Description - Justify text */
+/* Description - Justify text on desktop (left-aligned on tablet and phone, see index.css) */
 .service-detail__desc {
   text-align: justify !important;
   text-justify: inter-word;
@@ -406,8 +406,7 @@
   }
 
   .service-detail__desc {
-    text-align: justify !important;
-    text-justify: inter-word !important;
+    text-align: left !important;
   }
 
   .service-detail__faq-btn {
@@ -422,18 +421,17 @@
 
   .service-detail__faq-answer {
     padding: 0 1.1rem 0.95rem !important;
-    text-align: justify !important;
-    text-justify: inter-word !important;
+    text-align: left !important;
   }
 
   .service-detail__book-text {
-    text-align: justify !important;
+    text-align: left !important;
     text-indent: 1.5rem !important;
     text-justify: inter-word !important;
   }
 
   .service-detail__whatsapp-text {
-    text-align: justify !important;
+    text-align: left !important;
     text-indent: 1.5rem !important;
     text-justify: inter-word !important;
   }

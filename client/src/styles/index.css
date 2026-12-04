@@ -534,7 +534,7 @@ svg.lucide {
   }
 }
 
-/* ── Mobile View Only: Section Sub-content Justify & Tab Space ── */
+/* ── Mobile View Only: Section Sub-content Left-aligned & Tab Space ── */
 @media (max-width: 768px) {
   :not([class*="hero"]):not([class*="card"]):not(.card):not(.hero):not(.hero-section) > * > .section-subtitle,
   :not([class*="hero"]):not([class*="card"]):not(.card):not(.hero):not(.hero-section) > * > .section-title + p,
@@ -557,8 +557,7 @@ svg.lucide {
   .testimonials-v3__left p,
   .transport-text p,
   .transport-desc {
-    text-align: justify !important;
-    text-justify: inter-word !important;
+    text-align: left !important;
     text-align-last: left !important;
     text-indent: 2.5rem !important;
   }
@@ -1391,3 +1390,22 @@ a.btn .lucide-arrow-left,
 }
 
 
+
+/* ── Phones and tablets: no justified text ──
+   On narrow screens justified text leaves large gaps between words, so these
+   paragraphs are left-aligned up to 1024px. Desktop keeps justified text.
+   #root keeps this ahead of the page rules; the [style] selector covers
+   paragraphs that set text-align: justify inline. */
+@media (max-width: 1024px) {
+  #root .consultation-expect-card p,
+  #root .accordion-content,
+  #root .accordion-content p,
+  #root .service-detail__desc,
+  #root .service-detail__faq-answer,
+  #root .service-detail__book-text,
+  #root .service-detail__whatsapp-text,
+  #root .transport-text p,
+  #root [style*="text-align: justify"] {
+    text-align: left !important;
+  }
+}

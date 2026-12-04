@@ -3026,7 +3026,7 @@
     max-width: 180px !important;
   }
 
-  /* Left Align Process Body Content & Justify Paragraphs on Mobile */
+  /* Left Align Process Body Content & Left-align Paragraphs on Mobile */
   .welcome__desc,
   .why-us-v4__desc,
   .testimonials-v3__left p,
@@ -3035,16 +3035,14 @@
   .travel-step-card__desc,
   .treatment-card-v__desc,
   .hero__desc {
-    text-align: justify !important;
-    text-justify: inter-word !important;
+    text-align: left !important;
     font-size: 0.9rem !important;
     line-height: 1.65 !important;
   }
 
-  /* Point 2: Travel Concierge Banner Sub-content on Mobile (Start-align, Tabspace & Justify) */
+  /* Point 2: Travel Concierge Banner Sub-content on Mobile (Start-align & Tabspace) */
   .travel-concierge-banner__desc {
-    text-align: justify !important;
-    text-justify: inter-word !important;
+    text-align: left !important;
     text-align-last: left !important;
     text-indent: 1.5rem !important;
     font-size: 0.9rem !important;
@@ -3373,8 +3371,7 @@
   }
 
   .travel-concierge-banner__desc {
-    text-align: justify !important;
-    text-justify: inter-word !important;
+    text-align: left !important;
     text-align-last: left !important;
     text-indent: 1.5rem !important;
     font-size: 0.92rem !important;

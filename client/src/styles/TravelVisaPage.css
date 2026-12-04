@@ -323,8 +323,7 @@
   .invitation-content p,
   .transport-text p {
     text-indent: 2.5rem !important;
-    text-align: justify !important;
-    text-justify: inter-word !important;
+    text-align: left !important;
     text-align-last: left !important;
     font-size: 0.95rem !important;
     line-height: 1.65 !important;

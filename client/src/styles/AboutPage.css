@@ -357,11 +357,10 @@
     margin-right: auto !important;
   }
 
-  /* Point 6: CTA Section Sub-content on Mobile (Start-align, Justify, and Tabspace) */
+  /* Point 6: CTA Section Sub-content on Mobile (Start-align and Tabspace) */
   .about-cta p,
   .cta-content p {
-    text-align: justify !important;
-    text-justify: inter-word !important;
+    text-align: left !important;
     text-align-last: left !important;
     text-indent: 1.5rem !important;
     max-width: 100% !important;

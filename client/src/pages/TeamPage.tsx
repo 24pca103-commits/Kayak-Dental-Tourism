@@ -1,28 +1,21 @@
 import React, { useState, useEffect } from 'react';
-import { Award, Users, Star, ArrowRight } from 'lucide-react';
-import { doctorsAPI } from '../services/api';
-import type { Doctor } from '../types';
+import { Award, User, Users, Star, ArrowRight } from 'lucide-react';
 import AppointmentModal from '../components/AppointmentModal/AppointmentModal';
 
-const DEMO: Doctor[] = [
-  { _id: '0', name: 'Dr. V.Sahaana', qualification: 'BDS., FDS., FMC.', specialization: 'Dental Surgeon Certified & Root Canal Specialist', experience: 10, image: '/assets/dr-kayal-anandhi.webp', description: 'Dental surgeon certified and root canal specialist dedicated to advanced painless endodontic treatments and comprehensive dental care.', availability: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], status: 'active', createdAt: '' },
-  { _id: '1', name: 'Dr. Priya Sharma', qualification: 'BDS, MDS', specialization: 'General & Cosmetic Dentist', experience: 12, image: '', description: 'Dr. Priya is a highly experienced general and cosmetic dentist passionate about creating beautiful smiles with personalized patient care.', availability: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], status: 'active', createdAt: '' },
-  { _id: '2', name: 'Dr. Ramesh Kumar', qualification: 'BDS, MDS (Orthodontics)', specialization: 'Orthodontist', experience: 10, image: '', description: 'Dr. Ramesh specializes in braces and clear aligners, helping patients achieve straighter smiles with modern orthodontic techniques.', availability: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], status: 'active', createdAt: '' },
-  { _id: '3', name: 'Dr. Anitha Rao', qualification: 'BDS, MDS (Implantology)', specialization: 'Implantologist', experience: 8, image: '', description: 'Dr. Anitha is an expert in dental implants, offering patients a permanent solution for missing teeth with natural-looking results.', availability: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], status: 'active', createdAt: '' },
-  { _id: '4', name: 'Dr. Karthik Nair', qualification: 'BDS, MDS (Pediatric)', specialization: 'Pediatric Dentist', experience: 7, image: '', description: "Dr. Karthik specializes in children's dentistry, creating a fun, comfortable environment to build healthy dental habits from an early age.", availability: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], status: 'active', createdAt: '' },
+// The clinic's doctors, shown on this page in this order.
+const TEAM = [
+  { name: 'Dr. M.A. Fysal Yousuf', qualification: 'BDS., FDS.', role: 'Chief Dental Surgeon', speciality: 'Root Canal – Fellowship', image: '/assets/dr-fysal-yousuf.webp', width: 800, height: 875 },
+  { name: 'Dr. V. Sahaana', qualification: 'BDS., FDS., FMC.', role: 'Founder', speciality: 'Root Canal – Fellowship', image: '', width: 0, height: 0 },
 ];
 
+const photoStyle: React.CSSProperties = { width: '100%', aspectRatio: '1 / 1', display: 'block', flexShrink: 0, background: 'linear-gradient(135deg,var(--purple-50),var(--cyan-50))' };
+
 const TeamPage: React.FC = () => {
-  const [doctors, setDoctors] = useState<Doctor[] | null>(null);
   const [showModal, setShowModal] = useState(false);
 
   useEffect(() => {
     document.title = 'Our Team | KAYAL Dental Care';
-    doctorsAPI.getAll().then(r => setDoctors(Array.isArray(r.data?.data) ? r.data.data : [])).catch(() => setDoctors(DEMO));
   }, []);
-
-  // Admin-managed doctors win; demo list only when the server is unreachable.
-  const list = doctors ?? [];
 
   // Every booking button opens the same general booking form.
   const handleBookDoctor = () => setShowModal(true);
@@ -39,29 +32,25 @@ const TeamPage: React.FC = () => {
 
       <section className="section">
         <div className="container">
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(min(280px, 100%), 1fr))', gap: '1.75rem' }}>
-            {list.map(doc => (
-              <div key={doc._id} style={{ background: 'white', border: '1.5px solid var(--gray-100)', borderRadius: 'var(--radius-lg)', overflow: 'hidden', boxShadow: 'var(--shadow-md)', transition: 'var(--transition)', display: 'flex', flexDirection: 'column', height: '100%' }} className="card">
-                <div style={{ height: 200, background: 'linear-gradient(135deg,var(--purple-50),var(--cyan-50))', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', flexShrink: 0 }}>
-                  {doc.image ? (
-                    <img src={doc.image} alt={doc.name} loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                  ) : (
-                    <Users size={56} style={{ color: 'var(--purple-300)' }} />
-                  )}
-                  <div style={{ position: 'absolute', bottom: 12, right: 12, background: 'var(--cyan-500)', color: 'white', padding: '0.25rem 0.75rem', borderRadius: '50px', fontSize: '0.75rem', fontWeight: 600 }}>
-                    {doc.specialization.split(' ')[0]}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(280px, 100%), 1fr))', gap: '2rem', maxWidth: 820, margin: '0 auto' }}>
+            {TEAM.map(doc => (
+              <div key={doc.name} style={{ background: 'white', border: '1.5px solid var(--gray-100)', borderRadius: 'var(--radius-lg)', overflow: 'hidden', boxShadow: 'var(--shadow-md)', transition: 'var(--transition)', display: 'flex', flexDirection: 'column', height: '100%' }} className="card">
+                {doc.image ? (
+                  <img src={doc.image} alt={`${doc.name}, ${doc.role}`} width={doc.width} height={doc.height} decoding="async" style={{ ...photoStyle, height: 'auto', objectFit: 'cover', objectPosition: 'center 20%' }} />
+                ) : (
+                  // No photo: same-size panel so both cards stay level
+                  <div style={{ ...photoStyle, display: 'flex', alignItems: 'center', justifyContent: 'center' }} aria-hidden="true">
+                    <User size={72} style={{ color: 'var(--purple-300)' }} />
                   </div>
-                </div>
+                )}
                 <div style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', flexGrow: 1 }}>
-                  <div style={{ flexGrow: 1 }}>
-                    <h2 style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--gray-800)' }}>
-                      {doc.name}{doc.qualification && !doc.name.includes(doc.qualification) ? `, ${doc.qualification}` : ''}
-                    </h2>
-                    <p style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--purple-600)', margin: '0.2rem 0' }}>{doc.specialization}</p>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.775rem', color: 'var(--cyan-600)', fontWeight: 600, marginBottom: '0.75rem' }}>
-                      <Award size={13} />{doc.experience} years experience
+                  <div style={{ flexGrow: 1, marginBottom: '1.25rem' }}>
+                    <h2 style={{ fontSize: '1.15rem', fontWeight: 700, color: 'var(--gray-800)', margin: 0 }}>{doc.name}</h2>
+                    <p style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--gray-600)', margin: '0.2rem 0 0' }}>{doc.qualification}</p>
+                    <p style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--purple-600)', margin: '0.5rem 0 0' }}>{doc.role}</p>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.825rem', color: 'var(--cyan-600)', fontWeight: 600, marginTop: '0.6rem' }}>
+                      <Award size={15} style={{ flexShrink: 0 }} />{doc.speciality}
                     </div>
-                    {doc.description && <p style={{ fontSize: '0.825rem', color: 'var(--gray-600)', lineHeight: 1.6, marginBottom: '1rem' }}>{doc.description}</p>}
                   </div>
                   <button className="btn btn-primary btn-sm w-full" style={{ marginTop: 'auto', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem', color: '#ffffff' }} onClick={handleBookDoctor}>
                     Book a Consultation <ArrowRight size={15} color="currentColor" style={{ color: 'currentColor', stroke: 'currentColor' }} />
@@ -79,7 +68,7 @@ const TeamPage: React.FC = () => {
           <h2 className="section-title" style={{ marginBottom: '2.5rem' }}>
             Why Our <span style={{ color: 'var(--purple-600)' }}>Team Stands Out</span>
           </h2>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(min(220px, 100%), 1fr))', gap: '1.5rem' }}>
+          <div className="team-why-grid">
             {[
               { icon: <Star size={24} />, title: 'Highly Qualified', desc: 'All doctors hold recognized degrees and specialized training.' },
               { icon: <Award size={24} />, title: 'Years of Experience', desc: 'Combined 40+ years of dental expertise across all specializations.' },

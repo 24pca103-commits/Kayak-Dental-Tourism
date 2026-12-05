@@ -4,8 +4,8 @@ import AppointmentModal from '../components/AppointmentModal/AppointmentModal';
 
 // The clinic's doctors, shown on this page in this order.
 const TEAM = [
-  { name: 'Dr. M.A. Fysal Yousuf', qualification: 'BDS., FDS.', role: 'Chief Dental Surgeon', speciality: 'Root Canal – Fellowship', image: '/assets/dr-fysal-yousuf.webp', width: 800, height: 875 },
-  { name: 'Dr. V. Sahaana', qualification: 'BDS., FDS., FMC.', role: 'Founder', speciality: 'Root Canal – Fellowship', image: '', width: 0, height: 0 },
+  { name: 'Dr. V. Sahaana', qualification: 'BDS., FDS., FMC.', role: 'Founder', speciality: 'Root Canal – Fellowship', image: '/assets/dr-sahaana.webp', width: 640, height: 639 },
+  { name: 'Dr. M.A. Fysal Yousuf', qualification: 'BDS., FDS.', role: 'Chief Dental Surgeon', speciality: 'Root Canal – Fellowship', image: '', width: 0, height: 0 },
 ];
 
 const photoStyle: React.CSSProperties = { width: '100%', aspectRatio: '1 / 1', display: 'block', flexShrink: 0, background: 'linear-gradient(135deg,var(--purple-50),var(--cyan-50))' };
@@ -32,7 +32,7 @@ const TeamPage: React.FC = () => {
 
       <section className="section">
         <div className="container">
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(280px, 100%), 1fr))', gap: '2rem', maxWidth: 820, margin: '0 auto' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(280px, 100%), 1fr))', gap: '2rem', maxWidth: 820 }}>
             {TEAM.map(doc => (
               <div key={doc.name} style={{ background: 'white', border: '1.5px solid var(--gray-100)', borderRadius: 'var(--radius-lg)', overflow: 'hidden', boxShadow: 'var(--shadow-md)', transition: 'var(--transition)', display: 'flex', flexDirection: 'column', height: '100%' }} className="card">
                 {doc.image ? (
